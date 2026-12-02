@@ -22,14 +22,15 @@ class SkipBatch(Exception):
 
 
 # ---------------------------------------------------------------- data member (CSV)
-def ingest_member() -> int:
+def ingest_member(paksa: bool = False) -> int:
+    """paksa=True: file yang sama tetap diproses ulang (misalnya untuk melatih ulang model)."""
     batch_id = audit.start_batch(config.SRC_MEMBER, "ingest")
     with audit.stage_timer(batch_id, "ingest") as t:
-        t["rows"] = _ingest_member(batch_id)
+        t["rows"] = _ingest_member(batch_id, paksa)
     return batch_id
 
 
-def _ingest_member(batch_id: int) -> int:
+def _ingest_member(batch_id: int, paksa: bool = False) -> int:
     try:
         src = config.SOURCE_DIR / config.MEMBER_FILE
         if not src.exists():
@@ -51,7 +52,7 @@ def _ingest_member(batch_id: int) -> int:
             raise ValueError(f"jumlah baris {len(df)} tidak sama dengan yang diharapkan "
                              f"{config.EXPECTED_MEMBER_ROWS}")
 
-        if checksum == audit.last_success_checksum(config.SRC_MEMBER):
+        if not paksa and checksum == audit.last_success_checksum(config.SRC_MEMBER):
             audit.update_batch(batch_id, status="SKIPPED", source_checksum=checksum, rows_read=len(df),
                                notes="file sama dengan batch sukses terakhir; tidak ada data baru")
             raise SkipBatch(f"Batch {batch_id}: file tidak berubah, batch dilewati")
