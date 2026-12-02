@@ -1,0 +1,27 @@
+# Uji hak akses role dashboard_ro (RBAC)
+# Diambil: 2026-12-02 17:30:27 WIB
+
+Login sebagai: dashboard_ro
+
+SELECT COUNT(*) FROM dw.mart_retensi_pemula
+   BOLEH: 973 baris terbaca
+
+SELECT COUNT(*) FROM dw.mart_ml_prediksi_lemak
+   BOLEH: 973 baris terbaca
+
+SELECT COUNT(*) FROM dw.dim_member
+   DITOLAK: permission denied for table dim_member
+
+DELETE FROM dw.fact_workout_session
+   DITOLAK: permission denied for table fact_workout_session
+
+UPDATE dw.dim_member SET age = 0
+   DITOLAK: permission denied for table dim_member
+
+INSERT INTO dw.dim_gender VALUES (99, 'x', 'x')
+   DITOLAK: permission denied for table dim_gender
+
+DROP TABLE dw.dim_member
+   DITOLAK: must be owner of table dim_member
+
+Sesuai rancangan: 7 dari 7

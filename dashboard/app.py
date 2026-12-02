@@ -796,19 +796,24 @@ else:  # Kualitas Data & ETL
     else:
         sukses = int((etl.status == "SUCCESS").sum())
         gagal = int((etl.status == "FAILED").sum())
-        tolak = int(pd.to_numeric(etl.rows_rejected).fillna(0).sum())
+        lewat = int((etl.status == "SKIPPED").sum())
+        # proses yang dilewati (file sama) atau masih berjalan tidak ikut dihitung
+        berhasil = pct(100 * sukses / (sukses + gagal), 0) if sukses + gagal else "-"
+        # hanya batch sukses terakhir tiap sumber, agar baris yang sama tidak terhitung berulang
+        terakhir = etl[etl.status == "SUCCESS"].drop_duplicates("source_name")
+        tolak = int(pd.to_numeric(terakhir.rows_rejected).fillna(0).sum())
         kpi([
             ("", "Total proses", n(len(etl)), "batch yang tercatat di etl_log", BIRU),
-            ("", "Tingkat keberhasilan", pct(100 * sukses / len(etl), 0), f"{n(sukses)} proses berhasil", AQUA),
+            ("", "Tingkat keberhasilan", berhasil, f"{n(sukses)} dari {n(sukses + gagal)} proses, {n(lewat)} dilewati (file sama)", AQUA),
             ("", "Proses gagal", n(gagal), "dicoba ulang otomatis hingga 3 kali", ORANYE),
-            ("", "Baris data ditolak", n(tolak), "tidak lolos validasi, disimpan di etl_reject", ABU_TUA),
+            ("", "Baris data ditolak", n(tolak), "pada proses sukses terakhir tiap sumber", ABU_TUA),
         ])
         if gagal:
             g = etl[etl.status == "FAILED"].iloc[0]
             kotak("awas", f"Batch gagal terakhir berasal dari sumber {g.source_name} pada tahap {g.stage}. "
                           f"Pesan: {str(g.error_message)[:160]}. Data warehouse tetap memakai data valid terakhir.")
         a, b = st.columns(2)
-        status_id = {"SUCCESS": "Berhasil", "FAILED": "Gagal", "RUNNING": "Berjalan"}
+        status_id = {"SUCCESS": "Berhasil", "FAILED": "Gagal", "RUNNING": "Berjalan", "SKIPPED": "Dilewati"}
         with a, st.container(border=True):
             s = etl.status.value_counts()
             s.index = [status_id.get(i, i) for i in s.index]
@@ -829,7 +834,7 @@ else:  # Kualitas Data & ETL
                              "rows_read": "Baris dibaca", "rows_loaded": "Baris dimuat",
                              "rows_rejected": "Baris ditolak", "duration_sec": "Durasi (detik)",
                              "started_at": "Mulai", "error_message": "Pesan error"})
-    dur = db.query("SELECT * FROM etl_audit.v_durasi_tahap ORDER BY batch_id DESC LIMIT 20")
+    dur = db.query("SELECT * FROM etl_audit.v_durasi_tahap ORDER BY batch_id DESC LIMIT 8")
     if not dur.empty:
         d = dur.sort_values("batch_id")
         idx = "Batch " + d.batch_id.astype(str) + "<br>" + d.source_name
@@ -843,7 +848,7 @@ else:  # Kualitas Data & ETL
                                      marker_color=w, marker_line=dict(color=KERTAS, width=1),
                                      hovertemplate="%{x}<br>" + nm_ + ": %{y:.2f} detik<extra></extra>"))
             fig.update_layout(barmode="stack")
-            tampil(_gaya(fig, "Waktu yang dibutuhkan tiap proses", "Dalam detik, dipecah per tahap",
+            tampil(_gaya(fig, "Waktu yang dibutuhkan tiap proses", "Delapan proses terbaru, dalam detik per tahap",
                          ylabel="Detik", tinggi=420, legend=True))
             total = d[[t[0] for t in tahap]].apply(pd.to_numeric).fillna(0).sum(axis=1)
             kotak("artinya", f"Batch terlama selesai dalam {n(total.max(), 1)} detik.")
