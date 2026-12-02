@@ -171,7 +171,7 @@ dan prediksi tetap dibuat untuk semua member.
 | Kejadian | Penanganan |
 |---|---|
 | File CSV tidak ada / korup / kolom berubah / kosong | Batch FAILED di tahap ingest, DWH tidak berubah |
-| File sama dengan batch sukses terakhir (checksum) | Batch SKIPPED |
+| File sama dengan batch sukses terakhir (checksum) | Batch SKIPPED, kecuali DAG dijalankan manual dengan parameter `paksa=true` (misalnya untuk melatih ulang model) |
 | WHO API timeout / HTTP error / respons kosong / struktur berubah | Retry 3x jeda 5 menit, lalu FAILED; data WHO lama tetap dipakai |
 | Baris ditolak > 5% | Quality gate menghentikan batch sebelum load, baris dicatat di `etl_reject` |
 | Error saat load / rekonsiliasi tidak cocok | Rollback satu transaksi, DWH tetap berisi batch valid terakhir |
