@@ -132,7 +132,7 @@ def temuan(daftar: list):
 
 
 def kotak(jenis, teks):
-    label = {"artinya": "Temuan", "saran": "Rekomendasi", "awas": "Perlu perhatian"}[jenis]
+    label = {"artinya": "Temuan", "saran": "Rekomendasi", "awas": "Perlu perhatian", "info": "Keterangan"}[jenis]
     st.markdown(f"<div class='kotak'><b>{label}.</b> {teks}</div>", unsafe_allow_html=True)
 
 
@@ -169,7 +169,7 @@ def kategori_bmi(bmi: float) -> str:
     return "Obese"
 
 
-def form_prediksi(mae: float):
+def form_prediksi(mae: float, program: pd.DataFrame | None = None):
     """Kalkulator: 6 input, fitur lain diisi median member dengan jenis kelamin dan level yang sama."""
     model, meta, batch = muat_model()
     if model is None or not NILAI_DEFAULT.exists():
@@ -234,7 +234,7 @@ def form_prediksi(mae: float):
     bmi = berat / tinggi ** 2
     kartu = [
         ("", "Perkiraan lemak tubuh", pct(prediksi, 1),
-         f"rentang {pct(prediksi - mae, 1)} sampai {pct(prediksi + mae, 1)} (± MAE)", BIRU),
+         f"kemungkinan {pct(prediksi - mae, 1)} sampai {pct(prediksi + mae, 1)}", BIRU),
         ("", "BMI", n(bmi, 1), f"kategori {kategori_bmi(bmi)}", AQUA),
     ]
     if aktual is not None:
@@ -244,13 +244,22 @@ def form_prediksi(mae: float):
         kartu.append(("", "Status hasil ukur", status, f"selisih {n(selisih, 1).replace('-', '−')} poin "
                                                        f"(aktual {pct(aktual, 1)})", ORANYE))
     kpi(kartu)
+    kotak("info", f"Dengan data yang diisi, lemak tubuh member ini diperkirakan sekitar {pct(prediksi, 1)}, "
+                  f"kemungkinan berada di antara {pct(prediksi - mae, 1)} dan {pct(prediksi + mae, 1)}. Angka ini "
+                  "adalah perkiraan, bukan hasil pengukuran. Untuk angka pasti, ukur dengan alat ukur komposisi "
+                  "tubuh. Kolom yang tidak diisi dianggap sama dengan kebiasaan member lain yang jenis kelamin dan "
+                  "levelnya sama.")
     if aktual is not None and aktual - prediksi >= 3:
-        kotak("saran", "Lemak tubuh member ini lebih dari 3 poin di atas perkiraan untuk kebiasaan latihannya. "
-                       "Masukkan ke daftar prioritas pendampingan trainer.")
-    else:
-        kotak("artinya", f"Perkiraan dari model {meta['champion'].replace('_', ' ').title()} (batch {batch}). "
-                         f"Rata-rata selisih model pada data uji {n(mae, 2)} poin. Fitur yang tidak diisi memakai "
-                         "nilai tengah member dengan jenis kelamin dan level yang sama.")
+        kotak("saran", "Lemak tubuh hasil ukur lebih dari 3 poin di atas perkiraan untuk kebiasaan latihan "
+                       "seperti ini. Member perlu konsultasi dengan trainer, misalnya tentang pola makan dan "
+                       "teknik latihan.")
+    elif durasi <= 1.5 and program is not None and {"duration_group", "fat_percentage"} <= set(program.columns):
+        lemak = program.groupby("duration_group").fat_percentage.mean()
+        if "> 1,5 jam" in lemak and "1 - 1,5 jam" in lemak:
+            kotak("saran", f"Member FitZone yang berlatih lebih dari 1,5 jam per sesi rata-rata memiliki lemak "
+                           f"tubuh {pct(lemak['> 1,5 jam'], 1)}, sedangkan yang berlatih 1 sampai 1,5 jam "
+                           f"rata-rata {pct(lemak['1 - 1,5 jam'], 1)}. Coba ubah lama sesi latihan di atas untuk "
+                           "melihat pengaruhnya.")
 
 
 # ---------------------------------------------------------------- bantu grafik
@@ -801,7 +810,7 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
                          f"Sebanyak {pct(tepat, 0)} prediksi pada data uji meleset kurang dari 3 poin.")
         bagian("Kalkulator perkiraan lemak tubuh")
         with st.container(border=True):
-            form_prediksi(float(champ.test_mae))
+            form_prediksi(float(champ.test_mae), program)
         bagian("Perbandingan model")
         a, b = st.columns(2)
         with a, st.container(border=True):
