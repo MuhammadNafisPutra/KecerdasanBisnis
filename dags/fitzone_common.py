@@ -1,4 +1,3 @@
-"""Pengaturan bersama DAG FitZone: retry, callback kegagalan, zona waktu."""
 from datetime import timedelta
 
 import pendulum
@@ -10,7 +9,6 @@ START = pendulum.datetime(2026, 11, 1, tz=TZ)
 
 
 def on_failure(context):
-    """Callback: dipanggil Airflow saat task gagal setelah semua retry habis."""
     ti = context["task_instance"]
     notify.send_alert(
         f"{ti.dag_id}.{ti.task_id} GAGAL",
@@ -26,8 +24,8 @@ def on_retry(context):
 
 DEFAULT_ARGS = {
     "owner": "tim_bi",
-    "retries": 3,                              # coba ulang 3 kali
-    "retry_delay": timedelta(minutes=5),       # jeda 5 menit
+    "retries": 3,
+    "retry_delay": timedelta(minutes=5),
     "on_failure_callback": on_failure,
     "on_retry_callback": on_retry,
     "execution_timeout": timedelta(minutes=30),

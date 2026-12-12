@@ -1,7 +1,3 @@
-"""Uji hak akses role dashboard_ro (login asli). Setiap perintah selalu di-ROLLBACK.
-
-Jalankan (PowerShell): Get-Content scripts/uji_rbac.py | docker exec -i fitzone_dashboard python -
-"""
 import os
 from datetime import datetime, timedelta, timezone
 

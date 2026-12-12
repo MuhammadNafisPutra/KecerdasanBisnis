@@ -1,8 +1,3 @@
-"""Cek cepat WHO GHO API sebelum menjalankan pipeline (jalankan di laptop: python scripts/cek_who_api.py).
-
-Menampilkan jumlah record, negara, rentang tahun, dan kode gender/umur per indikator.
-Angka ini dipakai sebagai angka ASLI untuk bagian Volume/Variety di laporan.
-"""
 import collections
 
 import requests

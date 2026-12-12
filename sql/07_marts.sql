@@ -1,7 +1,3 @@
--- Data mart: view/materialized view di atas star schema, dibaca dashboard dan model ML.
--- Materialized view disegarkan oleh pipeline setelah load dan rekonsiliasi berhasil.
-
--- 1) Retensi dan Pemula: satu baris per member, tanpa identitas
 DROP MATERIALIZED VIEW IF EXISTS dw.mart_retensi_pemula;
 CREATE MATERIALIZED VIEW dw.mart_retensi_pemula AS
 SELECT
@@ -30,7 +26,7 @@ SELECT
     (s.workout_frequency_days_week >= 3)  AS is_rutin_3x,
     s.load_batch_id
 FROM dw.fact_workout_session s
-JOIN dw.fact_body_measurement b  ON b.member_key = s.member_key        -- drill-across lewat dim_member
+JOIN dw.fact_body_measurement b  ON b.member_key = s.member_key
 JOIN dw.dim_member m             ON m.member_key = s.member_key
 JOIN dw.dim_gender g             ON g.gender_key = s.gender_key
 JOIN dw.dim_experience_level e   ON e.experience_key = s.experience_key
@@ -39,7 +35,6 @@ JOIN dw.dim_bmi_category c       ON c.bmi_category_key = b.bmi_category_key;
 
 CREATE UNIQUE INDEX ux_mart_retensi_member ON dw.mart_retensi_pemula (member_key);
 
--- 2) Program dan Pemasaran: kalori per jam dan kelompok lama sesi
 DROP MATERIALIZED VIEW IF EXISTS dw.mart_program_pemasaran;
 CREATE MATERIALIZED VIEW dw.mart_program_pemasaran AS
 SELECT
@@ -70,8 +65,6 @@ JOIN dw.dim_bmi_category c       ON c.bmi_category_key = b.bmi_category_key;
 
 CREATE UNIQUE INDEX ux_mart_program_member ON dw.mart_program_pemasaran (member_key);
 
--- 3) Benchmark WHO: nilai member vs Indonesia (IDN) pada tahun WHO terbaru per indikator dan gender.
---    Kurang aktif fisik member = menit latihan per minggu < 150 (perkiraan: hanya latihan di gym).
 CREATE OR REPLACE VIEW dw.mart_benchmark_who AS
 WITH member_metric AS (
     SELECT
@@ -122,7 +115,6 @@ FROM member_metric mm
 CROSS JOIN dw.dim_indicator i
 LEFT JOIN who_latest w ON w.indicator_key = i.indicator_key AND w.gender_key = mm.gender_key;
 
--- 4) WHO per negara pada tahun terbaru (untuk membandingkan Indonesia dengan negara/kawasan lain)
 CREATE OR REPLACE VIEW dw.mart_who_country_latest AS
 SELECT DISTINCT ON (f.indicator_key, f.gender_key, f.country_key)
     i.who_code,
@@ -143,7 +135,6 @@ JOIN dw.dim_gender g    ON g.gender_key = f.gender_key
 JOIN dw.dim_country co  ON co.country_key = f.country_key
 ORDER BY f.indicator_key, f.gender_key, f.country_key, f.year DESC;
 
--- 5) Ringkasan ETL untuk halaman Kualitas Data dan ETL
 CREATE OR REPLACE VIEW etl_audit.v_ringkasan_etl AS
 SELECT
     l.batch_id,

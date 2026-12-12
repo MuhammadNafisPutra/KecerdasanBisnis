@@ -1,8 +1,3 @@
--- Tabel fakta. Grain:
---   fact_workout_session  : satu baris kebiasaan latihan per member per batch muat
---   fact_body_measurement : satu baris hasil pengukuran tubuh per member per batch muat
---   fact_who_benchmark    : satu baris per indikator, gender, negara, dan tahun
-
 CREATE TABLE IF NOT EXISTS dw.fact_workout_session (
     session_key                  BIGSERIAL PRIMARY KEY,
     member_key                   INTEGER  NOT NULL REFERENCES dw.dim_member (member_key),
@@ -29,8 +24,8 @@ CREATE TABLE IF NOT EXISTS dw.fact_body_measurement (
     gender_key         SMALLINT NOT NULL REFERENCES dw.dim_gender (gender_key),
     bmi_category_key   SMALLINT NOT NULL REFERENCES dw.dim_bmi_category (bmi_category_key),
     weight_kg          NUMERIC(5,1) NOT NULL,
-    bmi                NUMERIC(5,2) NOT NULL,      -- nilai BMI asli dari sumber
-    bmi_recalc         NUMERIC(5,2) NOT NULL,      -- berat / tinggi^2 (dasar kategori BMI)
+    bmi                NUMERIC(5,2) NOT NULL,
+    bmi_recalc         NUMERIC(5,2) NOT NULL,
     fat_percentage     NUMERIC(4,1) NOT NULL,
     bmi_mismatch_flag  SMALLINT NOT NULL DEFAULT 0 CHECK (bmi_mismatch_flag IN (0, 1)),
     load_batch_id      BIGINT NOT NULL,
@@ -54,7 +49,6 @@ CREATE TABLE IF NOT EXISTS dw.fact_who_benchmark (
     CONSTRAINT uq_who_benchmark UNIQUE (indicator_key, gender_key, country_key, year)
 );
 
--- Indeks foreign key untuk query analitik
 CREATE INDEX IF NOT EXISTS ix_fws_gender      ON dw.fact_workout_session (gender_key);
 CREATE INDEX IF NOT EXISTS ix_fws_workout     ON dw.fact_workout_session (workout_type_key);
 CREATE INDEX IF NOT EXISTS ix_fws_experience  ON dw.fact_workout_session (experience_key);

@@ -1,4 +1,3 @@
-"""Notifikasi email saat batch gagal. Bila SMTP belum diatur, pesan hanya ditulis ke log."""
 import logging
 import smtplib
 from email.message import EmailMessage
@@ -24,6 +23,6 @@ def send_alert(subject: str, body: str) -> bool:
                 smtp.login(config.SMTP_USER, config.SMTP_PASSWORD)
             smtp.send_message(msg)
         return True
-    except Exception as exc:  # gagal kirim email tidak boleh menghentikan pipeline
+    except Exception as exc:
         log.error("Gagal mengirim email notifikasi: %s", exc)
         return False

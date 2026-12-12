@@ -1,8 +1,3 @@
-# Lingkungan lokal PT FitZone Nusantara (versi ringan untuk RAM 12 GB)
-# Isi: 1 PostgreSQL (data warehouse + metadata Airflow), Airflow webserver + scheduler (LocalExecutor)
-# Data Lake: folder ./data_lake (raw dan curated), dipasang ke container Airflow.
-# Jalankan: docker compose up -d   |   Matikan: docker compose down
-
 x-airflow-common: &airflow-common
   build:
     context: .
@@ -113,7 +108,6 @@ services:
       DW_PORT: 5432
       MODEL_DIR: /models
     volumes:
-      # model hasil train_model untuk kalkulator prediksi (baca-saja)
       - ./data_lake/models:/models:ro
     ports:
       - "8501:8501"

@@ -1,4 +1,3 @@
-"""Uji backup dan restore (butuh PostgreSQL uji: FITZONE_TEST_DB=1 dan PG_ADMIN_USER/PG_ADMIN_PASSWORD)."""
 import json
 import os
 from datetime import datetime, timedelta

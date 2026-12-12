@@ -1,6 +1,4 @@
 #!/bin/bash
-# Dijalankan otomatis SEKALI oleh image postgres saat volume masih kosong.
-# Urutan: buat peran -> buat objek DWH sebagai etl_user (pemilik) -> beri hak baca.
 set -euo pipefail
 
 echo ">> Membuat peran database"

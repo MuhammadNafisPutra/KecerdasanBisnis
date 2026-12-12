@@ -24,7 +24,6 @@ def _txt(v):
 
 
 def parse_raw_who(bdir) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
-    """Baca semua file indikator di folder raw batch. Hasil: (record, negara, statistik filter)."""
     manifest = lake.read_manifest(bdir)
     records, stats = [], {"raw_records": 0, "dropped_not_country": 0, "dropped_sex_other": 0}
     for code in manifest["indicators"]:
@@ -168,12 +167,10 @@ def transform_who(batch_id: int) -> dict:
 
 @audit.timed("load")
 def load_who(batch_id: int) -> int:
-    """Upsert: tahun baru ditambah, tahun lama diperbarui bila WHO merevisi data."""
     try:
         df = lake.read_curated(ENTITY, batch_id)
         ctry = lake.read_curated(ENTITY_COUNTRY, batch_id)
         with db.transaction() as conn, conn.cursor() as cur:
-            # Indikator baru (di luar seed) ditambahkan otomatis
             for code in sorted(set(df["indicator_code"])):
                 cur.execute("INSERT INTO dw.dim_indicator (who_code, indicator_name, unit, load_batch_id, "
                             "source_name) VALUES (%s, %s, '-', %s, %s) ON CONFLICT (who_code) DO NOTHING",
@@ -214,7 +211,6 @@ def load_who(batch_id: int) -> int:
                     load_batch_id = EXCLUDED.load_batch_id, loaded_at = now()
             """, rows, page_size=2000)
 
-            # Rekonsiliasi: semua baris batch ini harus ada (baru atau diperbarui)
             cur.execute("SELECT COUNT(*) FROM dw.fact_who_benchmark WHERE load_batch_id = %s", (batch_id,))
             n = cur.fetchone()[0]
             if n != len(df):

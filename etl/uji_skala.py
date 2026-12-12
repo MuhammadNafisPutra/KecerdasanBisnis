@@ -1,27 +1,3 @@
-"""Uji skala pipeline: data member diperbanyak 1x, 10x, 100x, 1000x lalu diukur waktu dan memori tiap tahap.
-
-Jalankan di DATABASE TERPISAH agar data demo tidak berubah. Sekali saja, buat databasenya:
-
-    docker compose exec postgres createdb -U db_admin -O etl_user fitzone_bench
-
-Lalu (di dalam container Airflow, karena pengukuran memori butuh Linux):
-
-    docker compose exec airflow-scheduler python -m etl.uji_skala
-    docker compose exec airflow-scheduler python -m etl.uji_skala --skala 1 10 100 --tanpa-ml
-
-Cara memperbanyak data: salinan ke-0 adalah file asli; salinan lain diberi variasi kecil
-(berat +-2 kg dengan BMI dihitung ulang, durasi +-0,1 jam dengan kalori menyesuaikan,
-air +-0,2 L, lemak +-1 poin). Tanpa variasi, aturan "baris ganda dihapus" akan membuang
-salinan dan quality gate menghentikan batch. Data hasil perbanyakan adalah DATA SINTETIS
-untuk uji beban, bukan data member baru.
-
-PENTING: angka akurasi model (MAE/R2) pada skala 10x ke atas TIDAK BERMAKNA. Salinan dari member
-yang sama bisa masuk ke data latih dan data uji sekaligus (kebocoran data), sehingga R2 tampak
-hampir 1. Uji skala hanya mengukur waktu dan memori; akurasi model memakai hasil data asli (1x).
-
-Setiap skala dijalankan di proses terpisah sehingga puncak memori tidak tercampur.
-Hasil: data/uji_skala/hasil_uji_skala.csv dan hasil_uji_skala.md
-"""
 import argparse
 import os
 import shutil
@@ -39,15 +15,13 @@ BENCH_DB = "fitzone_bench"
 OUT_DIR = config.PROJECT_ROOT / "data" / "uji_skala"
 
 
-# ---------------------------------------------------------------- pembuat data
 def perbanyak(src: pd.DataFrame, kali: int, seed: int = 42) -> pd.DataFrame:
-    """Gandakan data `kali` kali. Salinan pertama = data asli tanpa perubahan."""
     if kali == 1:
         return src.copy()
     rng = np.random.default_rng(seed)
     n = len(src)
     out = pd.concat([src] * kali, ignore_index=True)
-    var = np.arange(len(out)) >= n                       # baris salinan (bukan asli)
+    var = np.arange(len(out)) >= n
     m = int(var.sum())
 
     def ubah(col, delta, lo, hi, nd):
@@ -70,9 +44,7 @@ def _ukuran_mb(path: Path) -> float:
     return round(sum(p.stat().st_size for p in path.rglob("*") if p.is_file()) / 1e6, 2) if path.exists() else 0.0
 
 
-# ---------------------------------------------------------------- satu skala (proses anak)
 def jalankan_satu(kali: int, tanpa_ml: bool) -> None:
-    """Dijalankan di proses terpisah. Semua tahap mencatat durasi ke etl_stage_log."""
     from etl import ingest, member, ml
 
     b = ingest.ingest_member()
@@ -83,7 +55,6 @@ def jalankan_satu(kali: int, tanpa_ml: bool) -> None:
         ml.train_model()
 
 
-# ---------------------------------------------------------------- pengendali
 def _lingkungan(lake: Path) -> dict:
     env = dict(os.environ)
     env.update({"DW_NAME": BENCH_DB, "DATA_LAKE_DIR": str(lake), "SOURCE_DIR": str(lake / "source"),
@@ -105,7 +76,6 @@ def _batch_terakhir() -> int:
 
 
 def _ambil_hasil(sejak: int) -> dict:
-    """Hasil semua batch dengan batch_id > sejak (batch yang dibuat oleh skala ini)."""
     sql = """
         SELECT s.stage, s.status, s.rows_processed, s.duration_sec, s.peak_mem_mb
         FROM etl_audit.etl_stage_log s
@@ -131,7 +101,6 @@ def _ambil_hasil(sejak: int) -> dict:
 
 
 def _markdown(df: pd.DataFrame) -> str:
-    """Tabel markdown sederhana (tanpa paket tambahan)."""
     def sel(v):
         return "" if v is None or (isinstance(v, float) and np.isnan(v)) else str(v)
     baris = ["| " + " | ".join(df.columns) + " |", "|" + "---|" * len(df.columns)]
@@ -144,7 +113,7 @@ def main(argv=None):
     p.add_argument("--skala", type=int, nargs="+", default=[1, 10, 100, 1000])
     p.add_argument("--tanpa-ml", action="store_true", help="lewati training model")
     p.add_argument("--simpan-lake", action="store_true", help="jangan hapus data lake uji setelah selesai")
-    p.add_argument("--satu", type=int, help=argparse.SUPPRESS)       # dipakai proses anak
+    p.add_argument("--satu", type=int, help=argparse.SUPPRESS)
     a = p.parse_args(argv)
 
     if a.satu:
@@ -161,7 +130,7 @@ def main(argv=None):
     from etl import run_pipeline
     print(f"Menyiapkan database {BENCH_DB} ...")
     run_pipeline.init_db()
-    with db.transaction() as conn, conn.cursor() as cur:   # database uji: mulai dari kosong
+    with db.transaction() as conn, conn.cursor() as cur:
         cur.execute("TRUNCATE etl_audit.etl_log, dw.fact_workout_session, dw.fact_body_measurement, "
                     "dw.dim_member RESTART IDENTITY CASCADE")
 
@@ -195,12 +164,11 @@ def main(argv=None):
             hasil["status"] = f"GAGAL: {pesan[:150]}"
         hasil.update(_ambil_hasil(sejak))
         if proc.returncode != 0:
-            hasil["baris_dwh"] = None                      # DWH masih berisi skala sebelumnya
+            hasil["baris_dwh"] = None
             (OUT_DIR / f"error_{kali}x.log").write_text(proc.stdout + proc.stderr, encoding="utf-8")
         etl = sum(hasil.get(f"{s}_sec", 0) for s in ("ingest", "stage", "transform", "load"))
         hasil["etl_sec"] = round(etl, 2)
         gagal = proc.returncode != 0
-        # Skala yang gagal tidak punya tahap lengkap: kecepatan dan puncak memori tidak valid
         hasil["baris_per_detik"] = None if gagal else (round(len(df) / etl) if etl else None)
         if gagal:
             hasil["peak_mem_mb"] = None

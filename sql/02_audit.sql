@@ -1,16 +1,15 @@
--- Tabel audit ETL: satu baris per batch per sumber, dan baris yang ditolak.
 CREATE TABLE IF NOT EXISTS etl_audit.etl_log (
     batch_id         BIGSERIAL PRIMARY KEY,
-    source_name      TEXT        NOT NULL,              -- gym_csv / who_gho_api
-    stage            TEXT,                              -- tahap terakhir: ingest/stage/transform/load
+    source_name      TEXT        NOT NULL,
+    stage            TEXT,
     status           TEXT        NOT NULL DEFAULT 'RUNNING'
                      CHECK (status IN ('RUNNING', 'SUCCESS', 'FAILED', 'SKIPPED')),
     rows_read        INTEGER,
     rows_loaded      INTEGER,
     rows_rejected    INTEGER,
-    source_checksum  TEXT,                              -- SHA-256 file sumber, deteksi file duplikat
-    raw_path         TEXT,                              -- lokasi data mentah di Data Lake (lineage)
-    curated_path     TEXT,                              -- lokasi data bersih di Data Lake (lineage)
+    source_checksum  TEXT,
+    raw_path         TEXT,
+    curated_path     TEXT,
     started_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at      TIMESTAMPTZ,
     error_message    TEXT,
@@ -30,7 +29,6 @@ CREATE TABLE IF NOT EXISTS etl_audit.etl_reject (
 CREATE INDEX IF NOT EXISTS ix_etl_reject_batch ON etl_audit.etl_reject (batch_id);
 CREATE INDEX IF NOT EXISTS ix_etl_log_source_status ON etl_audit.etl_log (source_name, status);
 
--- Durasi setiap tahap per batch (ingest, stage, transform, load, train_model) untuk evaluasi performa.
 CREATE TABLE IF NOT EXISTS etl_audit.etl_stage_log (
     stage_log_id   BIGSERIAL PRIMARY KEY,
     batch_id       BIGINT      NOT NULL REFERENCES etl_audit.etl_log (batch_id),
@@ -40,11 +38,10 @@ CREATE TABLE IF NOT EXISTS etl_audit.etl_stage_log (
     started_at     TIMESTAMPTZ NOT NULL,
     finished_at    TIMESTAMPTZ NOT NULL,
     duration_sec   NUMERIC(12,3) NOT NULL,
-    peak_mem_mb    NUMERIC(10,1)                       -- puncak memori proses sampai tahap ini (Linux)
+    peak_mem_mb    NUMERIC(10,1)
 );
 CREATE INDEX IF NOT EXISTS ix_etl_stage_log_batch ON etl_audit.etl_stage_log (batch_id);
 
--- Ringkasan durasi per tahap (satu baris per batch) untuk slide/laporan performa
 CREATE OR REPLACE VIEW etl_audit.v_durasi_tahap AS
 SELECT s.batch_id,
        l.source_name,

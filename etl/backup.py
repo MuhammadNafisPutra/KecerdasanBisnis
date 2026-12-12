@@ -1,22 +1,3 @@
-"""Backup dan Disaster Recovery FitZone.
-
-Yang dibackup setiap hari (DAG fitzone_backup_daily, pukul 01:00 WIB):
-  1. Database data warehouse  -> pg_dump format custom  (fitzone_dw.dump)
-  2. Data Lake raw + model ML -> arsip tar.gz            (data_lake_raw.tar.gz)
-  3. manifest.json            -> sha256, ukuran, jumlah baris setiap tabel saat backup
-
-Lokasi : folder backups/<YYYYMMDD_HHMMSS>/ (dipasang ke container). Salinan kedua opsional ke
-         BACKUP_OFFSITE_DIR (misalnya hard disk eksternal / folder yang disinkron ke cloud).
-Retensi: semua backup 7 hari terakhir + 1 backup per minggu selama 4 minggu.
-Uji    : setiap backup langsung di-restore ke database sementara fitzone_restore_test, jumlah baris
-         setiap tabel dibandingkan dengan manifest, lalu database sementara dihapus.
-
-Perintah:
-  python -m etl.backup run                       # backup + uji restore + retensi (sama dengan DAG)
-  python -m etl.backup list                      # daftar backup
-  python -m etl.backup verify  [--folder NAMA]   # uji restore backup tertentu (default terbaru)
-  python -m etl.backup restore --folder NAMA --target fitzone_dw --ya   # pemulihan sungguhan
-"""
 import argparse
 import hashlib
 import json
@@ -45,7 +26,6 @@ RAW_FILE = "data_lake_raw.tar.gz"
 FOLDER_FMT = "%Y%m%d_%H%M%S"
 
 
-# ------------------------------------------------------------------ koneksi admin
 def _admin_env() -> dict:
     env = dict(os.environ)
     env.update(PGHOST=str(config.DW_HOST), PGPORT=str(config.DW_PORT),
@@ -67,11 +47,6 @@ _BIN_CACHE: dict = {}
 
 
 def _pg_bin(name: str) -> str:
-    """Pilih pg_dump/pg_restore yang versinya SAMA dengan server.
-
-    Image Airflow bisa membawa beberapa versi klien (misalnya 16 dan 17). Dump dari klien 17
-    berisi perintah (SET transaction_timeout) yang tidak dikenal server 16, sehingga restore gagal.
-    """
     if name in _BIN_CACHE:
         return _BIN_CACHE[name]
     pilihan = name
@@ -87,7 +62,7 @@ def _pg_bin(name: str) -> str:
                 pilihan = str(kandidat)
             else:
                 log.warning("Klien %s versi %s tidak ditemukan, memakai %s dari PATH", name, major, name)
-        except Exception as exc:  # server belum bisa dihubungi: pakai dari PATH
+        except Exception as exc:
             log.warning("Tidak bisa membaca versi server (%s), memakai %s dari PATH", exc, name)
     _BIN_CACHE[name] = pilihan
     return pilihan
@@ -111,7 +86,6 @@ def _sha256(path: Path) -> str:
 
 
 def table_counts(dbname: str) -> dict:
-    """Jumlah baris setiap tabel di schema stg, dw, etl_audit (dipakai untuk membandingkan restore)."""
     conn = _admin_connect(dbname)
     try:
         with conn.cursor() as cur:
@@ -121,7 +95,7 @@ def table_counts(dbname: str) -> dict:
             hasil = {}
             for s, t in tabel:
                 if (s, t) == ("etl_audit", "backup_log"):
-                    continue  # tabel ini terus berubah saat backup berjalan
+                    continue
                 cur.execute(f'SELECT COUNT(*) FROM "{s}"."{t}"')
                 hasil[f"{s}.{t}"] = cur.fetchone()[0]
             return hasil
@@ -129,7 +103,6 @@ def table_counts(dbname: str) -> dict:
         conn.close()
 
 
-# ------------------------------------------------------------------ log ke database
 def _ensure_log():
     with db.transaction() as conn, conn.cursor() as cur:
         cur.execute("""
@@ -167,9 +140,7 @@ def _log(folder: str, **fields):
             cur.execute(f"UPDATE etl_audit.backup_log SET {sets} WHERE folder = %s", (*fields.values(), folder))
 
 
-# ------------------------------------------------------------------ langkah backup
 def backup_database(now: datetime | None = None) -> str:
-    """pg_dump database DWH ke folder baru. Mengembalikan nama folder."""
     now = now or datetime.now()
     folder = now.strftime(FOLDER_FMT)
     target = BACKUP_DIR / folder
@@ -201,7 +172,6 @@ def backup_database(now: datetime | None = None) -> str:
 
 
 def backup_raw(folder: str) -> Path:
-    """Arsipkan Data Lake raw (file sumber asli) dan model ML ke tar.gz."""
     target = BACKUP_DIR / folder
     arsip = target / RAW_FILE
     try:
@@ -237,7 +207,6 @@ def _drop_db(name: str):
 
 
 def verify_restore(folder: str | None = None) -> dict:
-    """Uji restore: cek checksum, restore dump ke database sementara, bandingkan jumlah baris."""
     folder = folder or latest_folder()
     target = BACKUP_DIR / folder
     m = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
@@ -281,17 +250,16 @@ def verify_restore(folder: str | None = None) -> dict:
 
 
 def apply_retention(now: datetime | None = None) -> list[str]:
-    """Hapus backup lama: simpan semua 7 hari terakhir + backup terakhir tiap minggu selama 4 minggu."""
     now = now or datetime.now()
     folders = sorted(list_folders())
-    simpan = set(folders[-1:])                       # backup terbaru selalu disimpan
+    simpan = set(folders[-1:])
     per_minggu = {}
     for f in folders:
         t = datetime.strptime(f, FOLDER_FMT)
         if now - t <= timedelta(days=RETENTION_DAYS):
             simpan.add(f)
         if now - t <= timedelta(weeks=WEEKLY_KEEP):
-            per_minggu[t.isocalendar()[:2]] = f      # yang terakhir di minggu itu
+            per_minggu[t.isocalendar()[:2]] = f
     simpan.update(per_minggu.values())
     dihapus = [f for f in folders if f not in simpan]
     for f in dihapus:
@@ -303,7 +271,6 @@ def apply_retention(now: datetime | None = None) -> list[str]:
 
 
 def restore(folder: str, target_db: str, ya: bool = False, dengan_raw: bool = True):
-    """Pemulihan sungguhan (Disaster Recovery). Menimpa isi database target dan folder Data Lake raw."""
     if not ya:
         raise SystemExit("Restore akan MENIMPA data. Ulangi dengan --ya bila sudah yakin.")
     src = BACKUP_DIR / folder
@@ -333,7 +300,6 @@ def restore(folder: str, target_db: str, ya: bool = False, dengan_raw: bool = Tr
     return beda
 
 
-# ------------------------------------------------------------------ bantu
 def list_folders() -> list[str]:
     if not BACKUP_DIR.exists():
         return []

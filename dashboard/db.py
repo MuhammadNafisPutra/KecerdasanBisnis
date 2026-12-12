@@ -1,11 +1,10 @@
-"""Koneksi dashboard ke data warehouse. Memakai role dashboard_ro (hanya baca mart)."""
 import os
 
 import pandas as pd
 import psycopg2
 import streamlit as st
 
-TTL_DETIK = 3600  # cache 1 jam (sesuai rancangan UTS)
+TTL_DETIK = 3600
 
 
 def _params() -> dict:
@@ -21,7 +20,6 @@ def _params() -> dict:
 
 @st.cache_data(ttl=TTL_DETIK, show_spinner=False)
 def query(sql: str) -> pd.DataFrame:
-    """Jalankan SELECT dan kembalikan DataFrame. Hasil di-cache 1 jam."""
     with psycopg2.connect(**_params()) as conn, conn.cursor() as cur:
         cur.execute(sql)
         cols = [d[0] for d in cur.description]
@@ -33,5 +31,5 @@ def tersedia() -> tuple[bool, str]:
         with psycopg2.connect(**_params()) as conn, conn.cursor() as cur:
             cur.execute("SELECT 1")
         return True, ""
-    except Exception as exc:  # tampilkan pesan ramah, bukan stack trace
+    except Exception as exc:
         return False, str(exc).splitlines()[0]

@@ -1,29 +1,18 @@
-"""Buat grafik hasil uji skala untuk laporan/PPT (jalankan di laptop: python scripts/grafik_uji_skala.py).
-
-Membaca data/uji_skala/hasil_uji_skala.csv, menulis 3 file PNG di folder yang sama:
-  1_waktu_vs_data.png   waktu ETL dan waktu training ML per ukuran data (dua panel, sumbu biasa)
-  2_porsi_tahap.png     porsi waktu tiap tahap ETL (mencari bottleneck)
-  3_memori.png          puncak memori dibanding batas memori container Airflow
-
-Warna mengikuti identitas FitZone: tinta #16181d, aksen oranye #e4572e, abu-abu untuk pembanding.
-Angka memakai format Indonesia (koma desimal, titik ribuan).
-"""
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
 
 DIR = Path(__file__).resolve().parents[1] / "data" / "uji_skala"
-BATAS_CONTAINER_MB = 1536                     # mem_limit airflow-scheduler di docker-compose.yml
+BATAS_CONTAINER_MB = 1536
 
 TINTA = "#16181d"
 ORANYE = "#e4572e"
-ABU = ["#d9d7d0", "#b4b2aa", "#85837c"]       # ingest, stage, transform
+ABU = ["#d9d7d0", "#b4b2aa", "#85837c"]
 TEKS2 = "#52514e"
 
 
 def n(v, d=0):
-    """Angka format Indonesia."""
     s = f"{v:,.{d}f}"
     return s.replace(",", "X").replace(".", ",").replace("X", ".")
 
@@ -45,12 +34,11 @@ def rapikan(ax, sumbu_y=True):
 df = pd.read_csv(DIR / "hasil_uji_skala.csv")
 ok = df[df["status"] == "SUKSES"].copy()
 gagal = df[df["status"] != "SUKSES"]
-ok["ml_sec"] = ok["ml_train_sec"]           # waktu melatih model, sama dengan Tabel 4.8 laporan
+ok["ml_sec"] = ok["ml_train_sec"]
 label = [label_skala(r) for r in ok.itertuples()]
 
 plt.rcParams.update({"font.size": 12, "font.family": "DejaVu Sans", "axes.titlesize": 13})
 
-# 1) Waktu proses: dua panel terpisah agar tiap angka terbaca tanpa skala log
 fig, axes = plt.subplots(1, 2, figsize=(9, 4.6))
 for ax, kol, judul, warna in [(axes[0], "etl_sec", "ETL (ingest sampai load)", TINTA),
                               (axes[1], "ml_sec", "Training model ML", ORANYE)]:
@@ -71,7 +59,6 @@ fig.tight_layout(rect=(0, 0, 1, 0.88))
 fig.savefig(DIR / "1_waktu_vs_data.png", dpi=200, facecolor="white")
 plt.close(fig)
 
-# 2) Porsi waktu tiap tahap ETL
 tahap = ["ingest", "stage", "transform", "load"]
 nama_tahap = {"ingest": "Ingest", "stage": "Staging", "transform": "Transform", "load": "Load ke DWH"}
 warna_tahap = dict(zip(tahap, ABU + [ORANYE]))
@@ -101,7 +88,6 @@ fig.tight_layout(rect=(0, 0, 1, 0.88))
 fig.savefig(DIR / "2_porsi_tahap.png", dpi=200, facecolor="white")
 plt.close(fig)
 
-# 3) Puncak memori; ukuran yang gagal tidak digambar sebagai batang karena puncaknya tidak terukur
 fig, ax = plt.subplots(figsize=(9, 4.8))
 semua = df.copy()
 lab_semua = [label_skala(r) for r in semua.itertuples()]

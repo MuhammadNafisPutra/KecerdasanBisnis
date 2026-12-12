@@ -1,12 +1,3 @@
-"""Ubah file teks bukti eksekusi (hasil python -m etl.bukti) menjadi gambar PNG untuk laporan dan PPT.
-
-Pemakaian:
-    python scripts/bukti_ke_gambar.py                 # folder bukti terbaru di data/bukti
-    python scripts/bukti_ke_gambar.py data/bukti/XXXX # folder tertentu
-
-Hasil: <folder bukti>/gambar/01_sumber_dan_ingestion.png, dan seterusnya.
-Butuh Pillow (pip install pillow).
-"""
 import sys
 from pathlib import Path
 
@@ -18,7 +9,7 @@ ORANYE = "#e4572e"
 KERTAS = "#fbfaf7"
 TEKS = "#1f1f1e"
 TEKS2 = "#6b6a66"
-UKURAN = 26          # ukuran huruf isi (px); gambar disimpan besar agar tajam saat dicetak
+UKURAN = 26
 
 
 def font(nama_list, ukuran):
@@ -62,7 +53,7 @@ def render(txt: Path, out: Path):
         warna = TEKS
         s = b.strip()
         if s.endswith(":") and not s.startswith(("{", "\"")):
-            warna = ORANYE                          # baris keterangan bagian
+            warna = ORANYE
         elif s.startswith("GAGAL"):
             warna = "#b3261e"
         d.text((pad, y), b, font=MONO, fill=warna)

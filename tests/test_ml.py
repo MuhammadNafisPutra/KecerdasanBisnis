@@ -1,4 +1,3 @@
-"""Uji modul ML tanpa database: validasi data latih, evaluasi baseline vs kandidat, bentuk prediksi."""
 import numpy as np
 import pandas as pd
 import pytest
@@ -7,7 +6,6 @@ from etl import ml
 
 
 def data_latih(n=300, seed=1):
-    """Data buatan dengan pola tak-linear sederhana, agar model pohon bisa mengalahkan baseline."""
     rng = np.random.default_rng(seed)
     exp = rng.integers(1, 4, n)
     dur = rng.uniform(0.5, 2.0, n)
@@ -56,7 +54,7 @@ def test_evaluasi_baseline_vs_kandidat():
 
     base = next(r for r in results if r["model_role"] == "baseline")
     best = next(r for r in results if r["is_champion"])
-    assert champ != "linear_regression"            # pola tak-linear: model pohon lebih baik
+    assert champ != "linear_regression"
     assert best["test_mae"] < base["test_mae"]
 
     assert len(pred) == len(df)
@@ -69,5 +67,5 @@ def test_kategori_baru_tidak_error():
     df = ml.validate_training_df(data_latih())
     _, _, pipe, _ = ml.evaluate_models(df, seed=42, cv_folds=3, n_jobs=1)
     baru = df[ml.FEATURES].head(2).copy()
-    baru["workout_type"] = "Pilates"               # jenis latihan yang belum pernah dilihat model
+    baru["workout_type"] = "Pilates"
     assert len(pipe.predict(baru)) == 2

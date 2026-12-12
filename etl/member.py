@@ -1,15 +1,3 @@
-"""Pipeline data member: raw zone -> staging -> transform (curated zone) -> load ke DWH.
-
-Aturan transform mengikuti dokumen desain (aturan 1-12 dan 16):
- 1 ganti nama kolom              7 tandai Avg_BPM > Max_BPM (bpm_anomaly_flag)
- 2 nilai kosong -> ditolak       8 hitung ulang BMI, tandai selisih > 0,1
- 3 baris ganda -> dihapus        9 kategori BMI (acuan WHO) dari BMI hitung ulang
- 4 tipe data                     10 kelompok usia
- 5 standardisasi teks + nilai    11 label level pengalaman (di dim_experience_level)
-   yang diizinkan                12 member_key 1..N
- 6 validasi rentang nilai        16 kolom audit
-Baris yang ditolak (aturan 2, 4, 5, 6) dicatat di etl_reject dan dihitung pada quality gate.
-"""
 import logging
 
 import numpy as np
@@ -24,18 +12,17 @@ ENTITY = "member_clean"
 
 
 class QualityGateError(Exception):
-    """Baris ditolak melebihi batas: batch dihentikan sebelum load."""
+    pass
 
 
 class ReconciliationError(Exception):
-    """Jumlah baris di DWH tidak sama dengan data curated."""
+    pass
 
 
-# Aturan 6: (kolom, min, max). Batas dari dokumen desain + batas wajar untuk kolom lain.
 RANGE_RULES = [
     ("age", 18, 100),
     ("fat_percentage", 3, 60),
-    ("session_duration_hours", 0.01, 6),          # > 0 dan paling lama 6 jam
+    ("session_duration_hours", 0.01, 6),
     ("weight_kg", 30, 250),
     ("height_m", 1.2, 2.3),
     ("max_bpm", 30, 230),
@@ -69,21 +56,17 @@ def _bmi_category(bmi: float) -> str:
     return "Obese"
 
 
-# ---------------------------------------------------------------- transform murni (bisa dites)
 def transform_member_df(stg: pd.DataFrame) -> tuple[pd.DataFrame, list[dict], dict]:
-    """stg: kolom asli (teks) + source_row_no. Hasil: (data bersih, daftar reject, statistik)."""
     df = stg.copy()
     for col in MEMBER_COLUMNS:
         df[col] = df[col].fillna("").astype(str).str.strip()
     raw_records = df.set_index("source_row_no")[MEMBER_COLUMNS].to_dict("index")
     rows_read = len(df)
 
-    # Aturan 3: hapus baris ganda (seluruh kolom data sama), simpan baris pertama
     dup_mask = df.duplicated(subset=MEMBER_COLUMNS, keep="first")
     n_duplicates = int(dup_mask.sum())
     df = df.loc[~dup_mask]
 
-    # Aturan 1: ganti nama kolom
     df = df.rename(columns=MEMBER_RENAME)
     reasons = {int(r): [] for r in df["source_row_no"]}
 
@@ -91,11 +74,9 @@ def transform_member_df(stg: pd.DataFrame) -> tuple[pd.DataFrame, list[dict], di
         for row_no in df.loc[mask, "source_row_no"]:
             reasons[int(row_no)].append(reason)
 
-    # Aturan 2: nilai kosong
     for col in MEMBER_RENAME.values():
         flag(df[col] == "", f"nilai kosong: {col}")
 
-    # Aturan 4: tipe data
     for col in MEMBER_INT_COLS + MEMBER_FLOAT_COLS:
         parsed = pd.to_numeric(df[col].where(df[col] != ""), errors="coerce")
         flag((df[col] != "") & parsed.isna(), f"tipe data bukan angka: {col}")
@@ -103,7 +84,6 @@ def transform_member_df(stg: pd.DataFrame) -> tuple[pd.DataFrame, list[dict], di
             flag(parsed.notna() & (parsed % 1 != 0), f"tipe data bukan bilangan bulat: {col}")
         df[col] = parsed
 
-    # Aturan 5: standardisasi teks dan nilai yang diizinkan
     gender_map = {g.lower(): g for g in ALLOWED_GENDER}
     workout_map = {w.lower(): w for w in ALLOWED_WORKOUT}
     df["gender"] = df["gender"].str.lower().map(gender_map).fillna(df["gender"])
@@ -112,7 +92,6 @@ def transform_member_df(stg: pd.DataFrame) -> tuple[pd.DataFrame, list[dict], di
     flag((df["workout_type"] != "") & ~df["workout_type"].isin(ALLOWED_WORKOUT),
          "workout_type di luar daftar (Cardio/Strength/HIIT/Yoga)")
 
-    # Aturan 6: rentang nilai
     for col, lo, hi in RANGE_RULES:
         flag(df[col].notna() & ((df[col] < lo) | (df[col] > hi)), f"di luar rentang {col} [{lo}, {hi}]")
     flag(df["resting_bpm"].notna() & df["avg_bpm"].notna() & (df["resting_bpm"] >= df["avg_bpm"]),
@@ -126,20 +105,16 @@ def transform_member_df(stg: pd.DataFrame) -> tuple[pd.DataFrame, list[dict], di
     for col in MEMBER_INT_COLS:
         clean[col] = clean[col].astype("int64")
 
-    # Aturan 7: Avg_BPM > Max_BPM ditandai, tidak dihapus
     clean["bpm_anomaly_flag"] = (clean["avg_bpm"] > clean["max_bpm"]).astype("int64")
 
-    # Aturan 8: hitung ulang BMI
     bmi_exact = clean["weight_kg"] / clean["height_m"] ** 2
     clean["bmi_recalc"] = bmi_exact.round(2)
     clean["bmi_diff"] = (clean["bmi"] - bmi_exact).abs()
     clean["bmi_mismatch_flag"] = (clean["bmi_diff"] > 0.1).astype("int64")
 
-    # Aturan 9 dan 10: kategori BMI (dari BMI hitung ulang) dan kelompok usia
     clean["bmi_category"] = clean["bmi_recalc"].map(_bmi_category)
     clean["age_group"] = clean["age"].map(_age_group)
 
-    # Aturan 12: member_key berurutan menurut nomor baris sumber
     clean = clean.sort_values("source_row_no").reset_index(drop=True)
     clean["member_key"] = np.arange(1, len(clean) + 1, dtype="int64")
 
@@ -156,10 +131,8 @@ def transform_member_df(stg: pd.DataFrame) -> tuple[pd.DataFrame, list[dict], di
     return clean.drop(columns=["bmi_diff"]), rejects, stats
 
 
-# ---------------------------------------------------------------- tahap pipeline
 @audit.timed("stage")
 def stage_member(batch_id: int) -> int:
-    """Raw zone -> stg.stg_gym_members (dikosongkan dulu, lalu diisi ulang)."""
     try:
         bdir = lake.find_raw_batch(config.SRC_MEMBER, batch_id)
         manifest = lake.read_manifest(bdir)
@@ -181,7 +154,6 @@ def stage_member(batch_id: int) -> int:
 
 @audit.timed("transform")
 def transform_member(batch_id: int) -> dict:
-    """Staging -> aturan transform -> quality gate -> curated zone (parquet)."""
     try:
         cols = ", ".join(f'"{c}"' for c in ["source_row_no"] + MEMBER_COLUMNS)
         stg = db.read_df(
@@ -217,7 +189,6 @@ def _lookup(cur, sql: str) -> dict:
 
 @audit.timed("load")
 def load_member(batch_id: int) -> int:
-    """Curated -> dim_member + 2 tabel fakta dalam SATU transaksi, rekonsiliasi, refresh mart."""
     try:
         df = lake.read_curated(ENTITY, batch_id)
         with db.transaction() as conn, conn.cursor() as cur:
@@ -233,7 +204,6 @@ def load_member(batch_id: int) -> int:
             key_cols = ["gender_key", "workout_type_key", "experience_key", "bmi_category_key"]
             missing = df[key_cols].isna().any(axis=1)
             if missing.any():
-                # Key dimensi tidak ditemukan: baris ditolak, tidak dimuat
                 bad = df.loc[missing]
                 audit.write_rejects(batch_id, config.SRC_MEMBER, [
                     {"source_row_no": int(r.source_row_no), "reject_reason": "key dimensi tidak ditemukan",
@@ -243,7 +213,6 @@ def load_member(batch_id: int) -> int:
             for c in key_cols:
                 df[c] = df[c].astype("int64")
 
-            # Muat ulang penuh: data sumber tidak punya ID/tanggal, baris baru tidak bisa dikenali
             cur.execute("TRUNCATE dw.fact_workout_session, dw.fact_body_measurement, dw.dim_member "
                         "RESTART IDENTITY")
             src = config.SRC_MEMBER
@@ -266,7 +235,6 @@ def load_member(batch_id: int) -> int:
             db.insert_rows(cur, "dw.fact_body_measurement", fbm_cols + ["load_batch_id", "source_name"],
                            rows(fbm_cols))
 
-            # Rekonsiliasi SEBELUM commit: bila tidak cocok, seluruh perubahan dibatalkan
             counts = {}
             for table in ("dw.dim_member", "dw.fact_workout_session", "dw.fact_body_measurement"):
                 cur.execute(f"SELECT COUNT(*) FROM {table} WHERE load_batch_id = %s", (batch_id,))

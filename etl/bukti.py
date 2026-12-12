@@ -1,13 +1,3 @@
-"""Kumpulkan bukti eksekusi seluruh proses pipeline ke satu folder.
-
-Jalankan di container Airflow (database dan Data Lake sudah terpasang di sana):
-    docker exec fitzone_airflow_scheduler python -m etl.bukti
-
-Hasil: data/bukti/<tanggal_jam>/ berisi file teks per proses (ingestion, Data Lake, ETL, quality gate,
-data warehouse, lineage, orkestrasi Airflow, ML, backup) dan RINGKASAN.md. Isinya diambil langsung dari
-database, Data Lake, dan Airflow, sehingga menjadi bukti bahwa proses benar-benar dijalankan.
-Folder data/ ada di laptop (volume ./data), jadi hasilnya langsung bisa dibuka di VS Code.
-"""
 import json
 import os
 import subprocess
@@ -19,7 +9,7 @@ import pandas as pd
 
 from etl import config, db
 
-WIB = ZoneInfo("Asia/Jakarta")               # zona waktu yang sama dengan jadwal Airflow
+WIB = ZoneInfo("Asia/Jakarta")
 OUT = config.PROJECT_ROOT / "data" / "bukti" / datetime.now(WIB).strftime("%Y%m%d_%H%M%S")
 pd.set_option("display.width", 200)
 pd.set_option("display.max_columns", 30)
@@ -36,11 +26,11 @@ def tulis(nama: str, judul: str, isi: str):
 def tabel(sql: str, params=None) -> str:
     try:
         df = db.read_df(sql, params)
-        for c in df.select_dtypes("float").columns:   # 973.0 -> 973 bila kolom berisi bilangan bulat
+        for c in df.select_dtypes("float").columns:
             if (df[c].dropna() % 1 == 0).all():
                 df[c] = df[c].astype("Int64")
         return "(tidak ada baris)" if df.empty else df.astype(object).where(df.notna(), "-").to_string(index=False)
-    except Exception as e:  # satu bagian gagal tidak menghentikan bagian lain
+    except Exception as e:
         return f"GAGAL dibaca: {e}"
 
 
@@ -70,7 +60,6 @@ def pohon(root: Path, maks: int = 400) -> str:
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
 
-    # 1. Sumber data dan ingestion
     src = config.SOURCE_DIR / config.MEMBER_FILE
     isi = f"File sumber member: {src}\n"
     if src.exists():
@@ -87,7 +76,6 @@ def main():
     tulis("01_sumber_dan_ingestion.txt", "Sumber data dan ingestion", isi)
     ringkasan.append("01 Sumber data dan ingestion: file CSV member dan riwayat ingestion per batch")
 
-    # 2. Data Lake
     isi = pohon(config.RAW_DIR) + "\n\n" + pohon(config.CURATED_DIR) + "\n\n" + pohon(config.MODEL_DIR)
     manifest = sorted(config.RAW_DIR.rglob("manifest.json"))
     if manifest:
@@ -105,7 +93,6 @@ def main():
     tulis("02_data_lake.txt", "Struktur Data Lake (raw, curated, models)", isi)
     ringkasan.append(f"02 Data Lake: {len(manifest)} manifest di raw zone, file curated dan model")
 
-    # 3. ETL per batch dan durasi tahap
     isi = "Ringkasan batch ETL (etl_audit.v_ringkasan_etl):\n"
     isi += tabel("SELECT batch_id, source_name AS sumber, stage AS tahap, status, rows_read AS dibaca, "
                  "rows_loaded AS dimuat, rows_rejected AS ditolak, to_char(started_at, 'YYYY-MM-DD HH24:MI') "
@@ -118,7 +105,6 @@ def main():
     st = db.read_df("SELECT status, COUNT(*) n FROM etl_audit.etl_log GROUP BY status")
     ringkasan.append("03 ETL: " + ", ".join(f"{r.status} {r.n}" for r in st.itertuples()))
 
-    # 4. Data quality
     isi = "Baris yang ditolak quality gate (etl_audit.etl_reject), per sumber:\n"
     isi += tabel("SELECT source_name, COUNT(*) AS jumlah FROM etl_audit.etl_reject GROUP BY source_name")
     isi += "\n\nContoh baris ditolak:\n" + tabel("SELECT reject_id, batch_id, source_name, source_row_no, reject_reason FROM etl_audit.etl_reject ORDER BY reject_id DESC LIMIT 10")
@@ -131,7 +117,6 @@ def main():
     tulis("04_data_quality.txt", "Data quality gate dan validasi", isi)
     ringkasan.append("04 Data quality: baris ditolak, anomali BPM, rekonsiliasi jumlah baris")
 
-    # 5. Data warehouse dan data mart
     isi = "Jumlah baris setiap tabel dan view:\n"
     obj = db.read_df("SELECT table_schema, table_name, table_type FROM information_schema.tables "
                      "WHERE table_schema IN ('staging','dw','etl_audit') ORDER BY 1, 2")
@@ -150,7 +135,6 @@ def main():
     tulis("05_data_warehouse.txt", "Data warehouse, data mart, dan staging", isi)
     ringkasan.append(f"05 Data warehouse: {len(obj)} tabel/view di schema staging, dw, etl_audit")
 
-    # 6. Lineage
     isi = "Setiap baris fakta menyimpan load_batch_id yang menunjuk ke etl_log:\n"
     isi += tabel("SELECT f.session_key, f.member_key, f.load_batch_id, l.source_name AS sumber, "
                  "left(l.source_checksum, 12) AS sha256_awal FROM dw.fact_workout_session f "
@@ -161,7 +145,6 @@ def main():
     tulis("06_lineage.txt", "Data lineage dari data warehouse ke file raw", isi)
     ringkasan.append("06 Lineage: baris fakta -> batch etl_log -> file raw + checksum")
 
-    # 7. Orkestrasi Airflow
     isi = "Daftar DAG:\n" + cmd(["airflow", "dags", "list", "-o", "plain"])
     for dag in ("fitzone_member_daily", "fitzone_who_monthly", "fitzone_backup_daily"):
         isi += f"\n\nRiwayat run {dag}:\n"
@@ -182,7 +165,6 @@ def main():
     tulis("07_airflow.txt", "Orkestrasi Apache Airflow (DAG dan riwayat run)", isi)
     ringkasan.append("07 Airflow: daftar DAG dan riwayat run ketiga DAG utama")
 
-    # 8. Machine learning
     isi = "Evaluasi model (dw.mart_ml_evaluasi):\n" + tabel(
         "SELECT model_name AS model, model_role AS peran, n_train, n_test, cv_mae_mean AS cv_mae, "
         "test_mae, test_rmse, test_r2, mae_lebih_baik_pct AS lebih_baik_pct, is_champion AS terpilih "
@@ -199,7 +181,6 @@ def main():
     tulis("08_machine_learning.txt", "Training dan evaluasi model", isi)
     ringkasan.append("08 Machine learning: metrik semua model, metrics.json, status prediksi")
 
-    # 9. Backup dan disaster recovery
     isi = "Riwayat backup (etl_audit.backup_log):\n"
     isi += tabel("SELECT folder, to_char(started_at, 'YYYY-MM-DD HH24:MI') AS mulai, status, db_dump_mb, "
                  "raw_archive_mb, n_tables AS tabel, total_rows AS baris, restore_status AS uji_restore, "

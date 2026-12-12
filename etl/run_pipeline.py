@@ -1,15 +1,3 @@
-"""Menjalankan pipeline tanpa Airflow (dari terminal VS Code), misalnya untuk uji dan demo.
-
-    python -m etl.run_pipeline init-db          # buat schema, tabel, seed, mart
-    python -m etl.run_pipeline member           # CSV -> Data Lake -> staging -> DWH
-    python -m etl.run_pipeline who              # WHO API -> Data Lake -> staging -> DWH
-    python -m etl.run_pipeline ml               # latih ulang model prediksi lemak tubuh dari DWH
-    python -m etl.run_pipeline all              # member, who, lalu ml
-    python -m etl.run_pipeline replay member 12 # proses ulang batch 12 dari raw zone (tanpa ambil ulang)
-    python -m etl.run_pipeline status           # 10 batch terakhir
-
-Di Airflow, retry diatur oleh DAG. Di sini retry dilakukan oleh fungsi run_with_retry.
-"""
 import argparse
 import logging
 import sys
@@ -29,7 +17,6 @@ def setup_logging():
                   logging.FileHandler(config.PROJECT_ROOT / "logs" / "etl.log", encoding="utf-8")])
 
 
-# Error yang tidak perlu dicoba ulang (masalah data, bukan gangguan sementara)
 NO_RETRY = (member.QualityGateError, member.ReconciliationError, ingest.SkipBatch, FileNotFoundError, ValueError)
 
 

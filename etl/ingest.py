@@ -1,8 +1,3 @@
-"""Tahap Data Ingestion: sumber -> Data Lake raw zone.
-
-Data disimpan apa adanya (byte asli file CSV / respons JSON API) beserta manifest,
-lalu dicatat di etl_log (checksum dan lokasi raw untuk lineage).
-"""
 import hashlib
 import io
 import json
@@ -18,12 +13,10 @@ log = logging.getLogger("fitzone.ingest")
 
 
 class SkipBatch(Exception):
-    """Tidak ada data baru (file sama dengan batch sukses terakhir). Bukan error."""
+    pass
 
 
-# ---------------------------------------------------------------- data member (CSV)
 def ingest_member(paksa: bool = False) -> int:
-    """paksa=True: file yang sama tetap diproses ulang (misalnya untuk melatih ulang model)."""
     batch_id = audit.start_batch(config.SRC_MEMBER, "ingest")
     with audit.stage_timer(batch_id, "ingest") as t:
         t["rows"] = _ingest_member(batch_id, paksa)
@@ -38,7 +31,6 @@ def _ingest_member(batch_id: int, paksa: bool = False) -> int:
         data = src.read_bytes()
         checksum = lake.sha256_bytes(data)
 
-        # Cek file bisa dibaca dan strukturnya benar (file korup / kolom berubah -> gagal)
         try:
             df = pd.read_csv(io.BytesIO(data), dtype=str, keep_default_na=False)
         except Exception as exc:
@@ -74,18 +66,17 @@ def _ingest_member(batch_id: int, paksa: bool = False) -> int:
         raise
 
 
-# ---------------------------------------------------------------- data WHO (API)
 def _fetch_json(url: str, params: dict | None = None) -> bytes:
     resp = requests.get(url, params=params, timeout=config.WHO_TIMEOUT_SEC,
                         headers={"User-Agent": "fitzone-etl/1.0", "Accept": "application/json"})
-    resp.raise_for_status()                       # HTTP error -> exception -> retry oleh Airflow
-    json.loads(resp.content)                      # respons bukan JSON -> exception
+    resp.raise_for_status()
+    json.loads(resp.content)
     return resp.content
 
 
 def _country_filter() -> dict | None:
     if not config.WHO_COUNTRIES:
-        return None                               # semua negara
+        return None
     return {"$filter": " or ".join(f"SpatialDim eq '{c}'" for c in config.WHO_COUNTRIES)}
 
 
@@ -114,7 +105,6 @@ def _ingest_who(batch_id: int) -> int:
             digests.append(lake.sha256_bytes(content))
             log.info("WHO %s: %d record", code, len(values))
 
-        # Nama negara (tidak wajib: bila gagal, nama negara diisi kode negara)
         note = ""
         try:
             content = _fetch_json(f"{config.WHO_BASE_URL}/DIMENSION/COUNTRY/DimensionValues")

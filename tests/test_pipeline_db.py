@@ -1,11 +1,3 @@
-"""Uji integrasi pipeline ke PostgreSQL sungguhan memakai data uji buatan.
-
-Hanya berjalan bila FITZONE_TEST_DB=1 (agar tidak menyentuh database demo tanpa sengaja).
-Gunakan database KHUSUS UJI, karena tes ini mengosongkan tabel DWH dan etl_audit.
-
-    set FITZONE_TEST_DB=1         (Windows)  /  export FITZONE_TEST_DB=1  (Linux/Mac)
-    pytest -q tests/test_pipeline_db.py
-"""
 import os
 
 import pytest
@@ -60,7 +52,6 @@ def test_member_end_to_end_dan_rekonsiliasi():
     assert hitung("SELECT COUNT(*) FROM dw.fact_workout_session") == 973
     assert hitung("SELECT COUNT(*) FROM dw.fact_body_measurement") == 973
     assert hitung("SELECT COUNT(*) FROM dw.mart_retensi_pemula") == 973
-    # data mentah tersimpan di raw zone apa adanya
     raw = list(config.RAW_DIR.rglob(config.MEMBER_FILE))
     assert len(raw) == 1 and raw[0].read_bytes() == (config.SOURCE_DIR / config.MEMBER_FILE).read_bytes()
 
@@ -70,7 +61,7 @@ def test_file_sama_dilewati_dan_jalan_ulang_tidak_menggandakan():
     jalankan_member()
     with pytest.raises(ingest.SkipBatch):
         ingest.ingest_member()
-    tulis_csv(make_member_df(60, seed=8))           # ekspor baru
+    tulis_csv(make_member_df(60, seed=8))
     jalankan_member()
     assert hitung("SELECT COUNT(*) FROM dw.fact_workout_session") == 60
 
@@ -79,7 +70,7 @@ def test_quality_gate_menghentikan_batch_dan_dwh_tidak_berubah():
     tulis_csv(make_member_df(100))
     jalankan_member()
     df = make_member_df(100, seed=9)
-    df.loc[:9, "Age"] = "abc"                        # 10% ditolak > batas 5%
+    df.loc[:9, "Age"] = "abc"
     tulis_csv(df)
     b = ingest.ingest_member()
     member.stage_member(b)
@@ -88,7 +79,6 @@ def test_quality_gate_menghentikan_batch_dan_dwh_tidak_berubah():
     info = audit.get_batch(b)
     assert info["status"] == "FAILED" and info["stage"] == "transform"
     assert hitung(f"SELECT COUNT(*) FROM etl_audit.etl_reject WHERE batch_id = {b}") == 10
-    # DWH masih berisi batch valid sebelumnya
     assert hitung("SELECT COUNT(*) FROM dw.fact_workout_session") == 100
 
 
@@ -113,8 +103,8 @@ def test_load_gagal_rollback(monkeypatch):
         with pytest.raises(RuntimeError):
             member.load_member(b)
     assert audit.get_batch(b)["status"] == "FAILED"
-    assert hitung("SELECT COUNT(*) FROM dw.fact_workout_session") == 30      # rollback: data lama utuh
-    member.load_member(b)                     # pemulihan: muat ulang dari curated, tanpa ambil ulang sumber
+    assert hitung("SELECT COUNT(*) FROM dw.fact_workout_session") == 30
+    member.load_member(b)
     assert audit.get_batch(b)["status"] == "SUCCESS"
     assert hitung("SELECT COUNT(*) FROM dw.fact_workout_session") == 40
 
@@ -130,16 +120,14 @@ def test_who_end_to_end_upsert(monkeypatch):
     monkeypatch.setattr(ingest, "_fetch_json", _fake_fetch)
     tulis_csv(make_member_df(80))
     jalankan_member()
-    for _ in range(2):                                # dijalankan 2x: upsert, tidak menggandakan
+    for _ in range(2):
         b = ingest.ingest_who()
         who.stage_who(b)
         who.transform_who(b)
         who.load_who(b)
-    # 2 indikator x 3 negara x 15 tahun x 2 gender (SEX_BTSX dan baris kawasan dibuang)
     assert hitung("SELECT COUNT(*) FROM dw.fact_who_benchmark") == 2 * 3 * 15 * 2
     assert hitung("SELECT COUNT(*) FROM dw.dim_country") == 3
     assert hitung("SELECT country_name FROM dw.dim_country WHERE country_code='IDN'") == "Indonesia"
-    # 2 indikator yang diambil x 2 gender punya nilai WHO tahun 2024
     assert hitung("SELECT COUNT(*) FROM dw.mart_benchmark_who WHERE who_year = 2024") == 4
 
 
@@ -150,15 +138,13 @@ def test_who_api_gagal_dicatat(monkeypatch):
     with pytest.raises(ConnectionError):
         run_pipeline.run_with_retry(ingest.ingest_who, retries=2, delay=0)
     statuses = [r for r in [audit.get_batch(i)["status"] for i in (1, 2, 3)]]
-    assert statuses == ["FAILED", "FAILED", "FAILED"]   # 1 percobaan + 2 retry, semuanya tercatat
+    assert statuses == ["FAILED", "FAILED", "FAILED"]
 
-
-# ---------------------------------------------------------------- Machine Learning
 
 def test_ml_training_menulis_hasil_ke_dwh(monkeypatch):
     from etl import ml
     monkeypatch.setattr(config, "MODEL_DIR", config.CURATED_DIR.parent / "models")
-    monkeypatch.setattr(config, "ML_MIN_R2", -10.0)   # data uji acak: target tidak bisa diprediksi
+    monkeypatch.setattr(config, "ML_MIN_R2", -10.0)
     tulis_csv(make_member_df(300))
     jalankan_member()
     hasil = ml.train_model()
@@ -205,7 +191,7 @@ def test_durasi_per_tahap_tercatat():
 
 def test_durasi_tahap_gagal_tetap_tercatat():
     df = make_member_df(100)
-    df.loc[:20, "Age"] = "abc"                      # 21% ditolak -> quality gate
+    df.loc[:20, "Age"] = "abc"
     tulis_csv(df)
     b = ingest.ingest_member()
     member.stage_member(b)

@@ -1,8 +1,3 @@
-"""Data uji buatan (BUKAN data perusahaan) untuk menguji aturan ETL tanpa file asli.
-
-Struktur kolom sama dengan file ekspor member dan respons WHO GHO API,
-tetapi nilainya dibuat acak dengan seed tetap agar hasil tes selalu sama.
-"""
 import json
 
 import numpy as np
@@ -46,7 +41,6 @@ def make_stg(df: pd.DataFrame) -> pd.DataFrame:
 
 def make_who_payload(code: str, countries=("IDN", "MYS", "SGP"), years=range(2010, 2025),
                      base: float = 20.0) -> dict:
-    """Meniru struktur respons GHO: termasuk SEX_BTSX dan baris kawasan yang harus dibuang."""
     values = []
     for c in countries:
         for y in years:

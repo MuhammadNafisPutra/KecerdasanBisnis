@@ -1,12 +1,3 @@
-"""Data Lake berbasis folder.
-
-raw zone     : data_lake/raw/source=<sumber>/ingest_date=<YYYY-MM-DD>/batch_id=<n>/<file asli>
-               + manifest.json (checksum, ukuran, jumlah record, waktu ambil, URL sumber)
-curated zone : data_lake/curated/<entitas>/batch_id=<n>/data.parquet
-
-Raw tidak pernah diubah setelah ditulis, sehingga data bisa diaudit dan diproses ulang
-(misalnya setelah transform gagal atau saat pemulihan bencana).
-"""
 import hashlib
 import json
 from datetime import datetime, timezone

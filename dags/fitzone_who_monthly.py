@@ -1,9 +1,3 @@
-"""DAG bulanan data WHO GHO API: API -> Data Lake raw (JSON) -> staging -> transform -> upsert DWH.
-
-Jadwal: tanggal 1 setiap bulan pukul 03:00 WIB.
-Bila API gagal (timeout, HTTP error, respons kosong, struktur berubah): retry 3x jeda 5 menit,
-lalu batch FAILED dan fact_who_benchmark tetap berisi data terakhir yang valid.
-"""
 from airflow import DAG
 from airflow.decorators import task
 

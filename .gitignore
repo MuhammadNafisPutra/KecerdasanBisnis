@@ -1,14 +1,11 @@
-# Rahasia
 .env
 
-# Python
 __pycache__/
 *.pyc
 .pytest_cache/
 .venv/
 venv/
 
-# Hasil pipeline (dibuat ulang saat pipeline berjalan)
 data_lake/raw/*
 data_lake/curated/*
 !data_lake/raw/.gitkeep
@@ -21,7 +18,6 @@ logs/*
 backups/*
 !backups/.gitkeep
 
-# Editor
 .vscode/
 .idea/
 

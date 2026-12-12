@@ -1,15 +1,3 @@
-"""Ambil screenshot otomatis halaman Airflow, dashboard, dan WHO API untuk laporan.
-
-Jalankan di laptop (Docker harus menyala), dari folder proyek:
-    pip install playwright
-    python scripts/ambil_screenshot.py            # semua screenshot
-    python scripts/ambil_screenshot.py s09 s13    # hanya screenshot tertentu
-
-Memakai browser Microsoft Edge yang sudah terpasang di Windows, jadi tidak perlu mengunduh browser lain.
-Username dan password Airflow dibaca dari file .env (AIRFLOW_ADMIN_USER, AIRFLOW_ADMIN_PASSWORD).
-Hasil disimpan ke folder UAS/gambar_laporan (di luar repository) dengan nama s02, s05-s09, s13, s15-s22.
-Satu screenshot yang gagal tidak menghentikan yang lain.
-"""
 import sys
 from pathlib import Path
 from urllib.parse import quote
@@ -40,7 +28,7 @@ def baca_env() -> dict:
 
 
 hasil = []
-PILIHAN = sys.argv[1:]          # contoh: python scripts/ambil_screenshot.py s09 s13  (kosong = semua)
+PILIHAN = sys.argv[1:]
 
 
 def simpan(page, nama, tunggu_ms=2500, penuh=False):
@@ -54,13 +42,12 @@ def simpan(page, nama, tunggu_ms=2500, penuh=False):
 def coba(nama, fungsi):
     try:
         fungsi()
-    except Exception as e:  # lanjut ke screenshot berikutnya
+    except Exception as e:
         hasil.append(f"GAGAL {nama}: {str(e).splitlines()[0][:120]}")
         print("GAGAL", nama, e)
 
 
 def run_sukses_terakhir(page, dag):
-    """Ambil run_id run sukses terbaru lewat REST API Airflow (memakai sesi login yang sama)."""
     r = page.request.get(f"{AIRFLOW}/api/v1/dags/{dag}/dagRuns",
                          params={"state": "success", "order_by": "-execution_date", "limit": "1"})
     runs = r.json().get("dag_runs", []) if r.ok else []
@@ -130,7 +117,7 @@ def dashboard(page):
     def filter_pemula():
         page.locator("section[data-testid=stSidebar]").get_by_text("Ringkasan Eksekutif", exact=True).click()
         page.wait_for_timeout(4000)
-        level = page.locator("div[data-testid=stMultiSelect]").nth(3)   # urutan: gender, latihan, usia, level
+        level = page.locator("div[data-testid=stMultiSelect]").nth(3)
         level.click()
         page.get_by_role("option", name="Pemula").click()
         page.keyboard.press("Escape")
@@ -156,7 +143,7 @@ def main():
         try:
             browser = p.chromium.launch(channel="msedge")
         except Exception:
-            browser = p.chromium.launch()     # bila Edge tidak ada: python -m playwright install chromium
+            browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1440, "height": 1700}, device_scale_factor=1.5)
         page.set_default_timeout(45000)
         coba("airflow", lambda: airflow(page, env))

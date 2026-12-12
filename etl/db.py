@@ -1,4 +1,3 @@
-"""Koneksi PostgreSQL dan fungsi bantu kecil."""
 from contextlib import contextmanager
 
 import psycopg2
@@ -23,7 +22,6 @@ def connect(autocommit: bool = False):
 
 @contextmanager
 def transaction():
-    """Satu transaksi: commit bila sukses, rollback seluruh perubahan bila ada error."""
     conn = connect()
     try:
         yield conn
@@ -36,7 +34,6 @@ def transaction():
 
 
 def read_df(sql: str, params=None):
-    """Jalankan SELECT dan kembalikan pandas DataFrame."""
     import pandas as pd
 
     conn = connect()
@@ -50,7 +47,6 @@ def read_df(sql: str, params=None):
 
 
 def insert_rows(cur, table: str, columns: list[str], rows: list[tuple], page_size: int = 1000):
-    """Insert banyak baris sekaligus (execute_values) agar cepat untuk data besar."""
     if not rows:
         return
     cols = ", ".join(f'"{c}"' for c in columns)

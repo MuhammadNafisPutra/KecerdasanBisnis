@@ -1,16 +1,3 @@
-"""Dashboard BI PT FitZone Nusantara. Membaca hanya data mart di PostgreSQL (role dashboard_ro).
-
-Dirancang agar mudah dibaca orang awam:
-- tiap halaman dibuka dengan pertanyaan bisnis yang dijawab halaman itu;
-- kartu angka utama disertai penjelasan singkat dalam bahasa sehari-hari;
-- tiap grafik diikuti temuan dan rekomendasi yang angkanya dihitung
-  otomatis dari data, sehingga tetap benar saat filter diubah atau data diperbarui;
-- keterangan cara membaca grafik ditulis langsung pada subjudul grafik.
-
-Identitas visual mengikuti logo FitZone: tinta #16181d, kertas #f4f3ef, aksen oranye #e4572e.
-Warna kategori urutan tetap yang lolos uji buta warna (oranye, biru, aqua);
-satu hal yang disorot diberi warna, sisanya abu-abu; selisih kecil memakai dot plot.
-"""
 import json
 import os
 
@@ -30,11 +17,10 @@ LOGO = Path(__file__).parent / "assets" / "logo.png"
 st.set_page_config(page_title="FitZone BI", page_icon=Image.open(LOGO) if LOGO.exists() else None,
                    layout="wide")
 
-# ---------------------------------------------------------------- palet
 BIRU = "#2a78d6"
-TINTA = "#16181d"     # warna gelap logo
-KERTAS = "#f4f3ef"    # warna terang logo
-ORANYE = "#e4572e"    # oranye logo
+TINTA = "#16181d"
+KERTAS = "#f4f3ef"
+ORANYE = "#e4572e"
 AQUA = "#1baf7a"
 KUNING = "#eda100"
 MERAH_MUDA = "#e87ba4"
@@ -43,7 +29,7 @@ ABU_TUA = "#8a8984"
 TEKS = "#0b0b0b"
 TEKS2 = "#52514e"
 GRID = "#ebeae6"
-SURFACE = "rgba(0,0,0,0)"   # transparan: grafik menyatu dengan latar halaman
+SURFACE = "rgba(0,0,0,0)"
 
 HALAMAN = [
     "Ringkasan Eksekutif",
@@ -101,9 +87,7 @@ st.markdown(
 )
 
 
-# ---------------------------------------------------------------- format angka Indonesia
 def n(v, d=0) -> str:
-    """Angka format Indonesia: titik pemisah ribuan, koma desimal."""
     try:
         v = float(v)
     except (TypeError, ValueError):
@@ -116,14 +100,12 @@ def pct(v, d=1) -> str:
     return f"{n(v, d)}%"
 
 
-# ---------------------------------------------------------------- komponen teks
 def hero(judul, pertanyaan, ket=""):
     st.markdown(f"<div class='judul'><h1>{judul}</h1><p class='tanya'>Halaman ini menjawab: {pertanyaan}</p>"
                 f"<p class='ket'>{ket}</p></div>", unsafe_allow_html=True)
 
 
 def kpi(kartu: list):
-    """kartu: list of (ikon, label, nilai, penjelasan, warna); ikon dan warna tidak dipakai."""
     isi = "".join(f"<div class='kpi'><div class='lab'>{lab}</div><div class='val'>{val}</div>"
                   f"<div class='sub'>{sub}</div></div>" for _, lab, val, sub, _ in kartu)
     st.markdown(f"<div class='kpi-grid' style='grid-template-columns:repeat({len(kartu)},1fr)'>{isi}</div>",
@@ -131,7 +113,6 @@ def kpi(kartu: list):
 
 
 def temuan(daftar: list):
-    """daftar: list of (judul, isi, warna)."""
     isi = "".join(f"<li><b>{jdl}.</b> {teks}</li>" for jdl, teks, _ in daftar)
     st.markdown(f"<div class='temuan'><ol>{isi}</ol></div>", unsafe_allow_html=True)
 
@@ -146,7 +127,6 @@ def bagian(teks):
     st.markdown(f"<div class='bagian'>{teks}</div>", unsafe_allow_html=True)
 
 
-# ---------------------------------------------------------------- model untuk form prediksi
 MODEL_DIR = Path(os.getenv("MODEL_DIR", "/models")) / "fat_percentage"
 NILAI_DEFAULT = Path(__file__).parent / "assets" / "nilai_default_prediksi.json"
 LEVEL_KODE = {"Pemula": 1, "Menengah": 2, "Mahir": 3}
@@ -154,7 +134,6 @@ LEVEL_KODE = {"Pemula": 1, "Menengah": 2, "Mahir": 3}
 
 @st.cache_resource(show_spinner=False)
 def muat_model():
-    """Model terpilih dari batch terbaru di Data Lake (data_lake/models, di-mount baca-saja)."""
     folder = [f for f in MODEL_DIR.glob("batch_id=*") if (f / "model.joblib").exists()]
     if not folder:
         return None, None, None
@@ -165,7 +144,6 @@ def muat_model():
 
 
 def kategori_bmi(bmi: float) -> str:
-    """Sama dengan aturan transform di etl/member.py."""
     if bmi < 18.5:
         return "Underweight"
     if bmi < 25.0:
@@ -176,7 +154,6 @@ def kategori_bmi(bmi: float) -> str:
 
 
 def form_prediksi(mae: float, program: pd.DataFrame | None = None):
-    """Kalkulator: 6 input, fitur lain diisi median member dengan jenis kelamin dan level yang sama."""
     model, meta, batch = muat_model()
     if model is None or not NILAI_DEFAULT.exists():
         st.info("Kalkulator belum bisa dipakai karena hasil pelatihan belum tersedia. Minta tim IT menjalankan "
@@ -269,7 +246,6 @@ def form_prediksi(mae: float, program: pd.DataFrame | None = None):
                            "melihat pengaruhnya.")
 
 
-# ---------------------------------------------------------------- bantu grafik
 def _gaya(fig, judul, sub=None, xlabel="", ylabel="", tinggi=360, legend=False):
     teks = f"<b>{judul}</b>"
     if sub:
@@ -290,7 +266,7 @@ def _gaya(fig, judul, sub=None, xlabel="", ylabel="", tinggi=360, legend=False):
                      zeroline=False, automargin=True)
     try:
         fig.update_layout(barcornerradius=4)
-    except ValueError:  # plotly lama
+    except ValueError:
         pass
     return fig
 
@@ -301,8 +277,6 @@ def tampil(fig):
 
 def batang(series, judul, sub=None, sorot=None, warna=None, des=0, satuan="", ylabel="",
            horizontal=False, urut=None, tinggi=340, warna_per=None, label=None, hover_satuan=None):
-    """Batang. `sorot` = kunci yang diberi warna (sisanya abu-abu); `warna_per` = warna per kunci;
-    `label` = teks di atas batang (default: nilai + satuan)."""
     s = series.copy()
     if urut is not None:
         s = s.reindex([u for u in urut if u in s.index])
@@ -333,7 +307,6 @@ def batang(series, judul, sub=None, sorot=None, warna=None, des=0, satuan="", yl
 
 
 def dot_plot(series, judul, satuan="", des=0, tinggi=320):
-    """Cleveland dot plot dengan sumbu diperbesar dan garis rata-rata, untuk nilai yang berdekatan."""
     s = series.astype(float).sort_values()
     rata = float(s.mean())
     lo, hi = float(s.min()), float(s.max())
@@ -389,7 +362,6 @@ def terapkan_filter(df: pd.DataFrame, pilihan: dict) -> pd.DataFrame:
     return df
 
 
-# ---------------------------------------------------------------- sidebar & data
 ok, pesan = db.tersedia()
 if not ok:
     st.error("Data belum dapat ditampilkan karena dashboard tidak terhubung ke database. Coba muat ulang "
@@ -455,7 +427,6 @@ def kosong(df) -> bool:
     return False
 
 
-# ================================================================ halaman
 if halaman == "Ringkasan Eksekutif":
     hero("Ringkasan Eksekutif", "Bagaimana kondisi kebugaran member FitZone saat ini?",
          "Arahkan kursor (mouse) ke grafik untuk melihat angka detail. Gunakan pilihan di sisi kiri untuk "
@@ -565,7 +536,7 @@ elif halaman == "Retensi & Pemula":
              f"{pct(100 * belum / max(len(pemula), 1))} pemula berlatih kurang dari 3 hari", ORANYE),
             ("", "Member rutin", pct(100 * r.is_rutin_3x.astype(bool).mean()),
              "member yang berlatih minimal 3 hari per minggu", AQUA),
-            ("", "Menit latihan per minggu", n(wm.mean()), "rata-rata; anjuran WHO minimal 150 menit "
+            ("", "Menit latihan per minggu", n(wm.mean()), "rata-rata, anjuran WHO minimal 150 menit "
              "(2,5 jam)", BIRU),
         ])
         a, b = st.columns(2)
@@ -732,10 +703,10 @@ elif halaman == "Benchmark WHO":
                 arah = "lebih tinggi" if m_ > w_ else "lebih rendah"
                 kalimat.append(f"{g.lower()} {n(m_, 1)}{stn} terhadap {n(w_, 1)}{stn}, "
                                f"{n(abs(m_ - w_), 1)} poin {arah}")
-            kotak("artinya", "Member FitZone dibanding penduduk Indonesia: " + "; ".join(kalimat) + ".")
+            kotak("artinya", "Member FitZone dibanding penduduk Indonesia. " + ". ".join(k[0].upper() + k[1:] for k in kalimat) + ".")
             if indikator in ("obesity_pct", "overweight_pct", "mean_bmi"):
                 kotak("saran", "BMI member laki-laki yang tinggi lebih banyak disebabkan otot, bukan lemak. "
-                               "Karena itu ukuran utama tetap persentase lemak tubuh; angka WHO dipakai sebagai "
+                               "Karena itu ukuran utama tetap persentase lemak tubuh, sedangkan angka WHO dipakai sebagai "
                                "pembanding saja.")
         with st.expander("Lihat tabel angka"):
             st.dataframe(sub.assign(gender=gx)[["gender", "n_member", "member_value", "who_value", "who_low",
@@ -820,7 +791,7 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
             ("", "Rata-rata meleset", f"{n(champ.test_mae, 2)} poin",
              f"metode pembanding meleset {n(base.test_mae, 2)} poin (MAE)", AQUA),
             ("", "Tingkat ketepatan", pct(100 * champ.test_r2, 1),
-             f"perbedaan lemak antar member yang bisa dijelaskan; pembanding {pct(100 * base.test_r2, 1)} (R²)",
+             f"perbedaan lemak antar member yang bisa dijelaskan, pembanding {pct(100 * base.test_r2, 1)} (R²)",
              BIRU),
             ("", "Perlu perhatian trainer", n((uji.residual >= 3).sum()) if not uji.empty else "-",
              f"dari {n(len(uji))} member yang diuji, lemaknya lebih dari 3 poin di atas perkiraan", ORANYE),
@@ -837,7 +808,7 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
         a, b = st.columns(2)
         with a, st.container(border=True):
             s = ev.set_index(ev.model_name.map(lambda m: nama_model.get(m, m))).test_mae.sort_values()
-            tampil(batang(s, "Rata-rata meleset per metode", "Dalam poin persen lemak tubuh; makin kecil makin tepat",
+            tampil(batang(s, "Rata-rata meleset per metode", "Dalam poin persen lemak tubuh, makin kecil makin tepat",
                           sorot=nm_champ, des=2, satuan=" poin", horizontal=True, tinggi=300))
         with b, st.container(border=True):
             s = ev.set_index(ev.model_name.map(lambda m: nama_model.get(m, m))).test_r2.sort_values(
@@ -882,8 +853,8 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
                                       "Hasil ukur %{x:.1f}% · perkiraan %{y:.1f}%<br>"
                                       "Selisih %{customdata[3]:+.1f} poin<extra></extra>"))
                 tampil(_gaya(fig, "Hasil ukur dibanding perkiraan",
-                             "Satu titik = satu member. Makin dekat ke garis titik-titik, makin tepat; "
-                             "pita biru = meleset kurang dari 3 poin",
+                             "Satu titik = satu member. Makin dekat ke garis titik-titik, makin tepat. "
+                             "Pita biru = meleset kurang dari 3 poin",
                              xlabel="Lemak tubuh hasil ukur (%)", ylabel="Lemak tubuh perkiraan (%)", tinggi=450,
                              legend=True))
             with d, st.container(border=True):
@@ -902,7 +873,7 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
                 fig.add_annotation(x=0, y=1.02, yref="paper", text="sesuai perkiraan", showarrow=False,
                                    font=dict(color=BIRU, size=11))
                 tampil(_gaya(fig, "Seberapa jauh perkiraan meleset",
-                             "Selisih = hasil ukur dikurangi perkiraan; di antara dua garis = sesuai perkiraan",
+                             "Selisih = hasil ukur dikurangi perkiraan. Di antara dua garis = sesuai perkiraan",
                              xlabel="Selisih (poin persen)", ylabel="Jumlah member", tinggi=450, legend=True))
                 atas = int((res >= 3).sum())
                 kotak("artinya", f"{n(atas)} dari {n(len(uji))} member yang diuji ({pct(100 * atas / len(uji))}) "
@@ -942,7 +913,7 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
                 "fat_predicted": st.column_config.NumberColumn("Lemak perkiraan", format="%.1f%%"),
                 "residual": st.column_config.NumberColumn("Selisih (poin)", format="%+.1f")})
 
-else:  # Kualitas Data & ETL
+else:
     hero("Kualitas Data & ETL", "Apakah data di dashboard ini sudah benar, terbaru, dan aman?",
          "Setiap hari sistem otomatis mengambil data member dan data WHO, memeriksa kebenarannya, lalu "
          "menyimpannya ke gudang data (proses ini disebut ETL). Setiap malam data juga dicadangkan (backup). "
@@ -956,9 +927,7 @@ else:  # Kualitas Data & ETL
         sukses = int((etl.status == "SUCCESS").sum())
         gagal = int((etl.status == "FAILED").sum())
         lewat = int((etl.status == "SKIPPED").sum())
-        # proses yang dilewati (file sama) atau masih berjalan tidak ikut dihitung
         berhasil = pct(100 * sukses / (sukses + gagal), 0) if sukses + gagal else "-"
-        # hanya batch sukses terakhir tiap sumber, agar baris yang sama tidak terhitung berulang
         terakhir = etl[etl.status == "SUCCESS"].drop_duplicates("source_name")
         tolak = int(pd.to_numeric(terakhir.rows_rejected).fillna(0).sum())
         if not terakhir.empty:
@@ -969,7 +938,7 @@ else:  # Kualitas Data & ETL
         kpi([
             ("", "Total proses", n(len(etl)), "pembaruan data yang tercatat", BIRU),
             ("", "Tingkat keberhasilan", berhasil,
-             f"{n(sukses)} dari {n(sukses + gagal)} proses; {n(lewat)} dilewati karena datanya tidak berubah", AQUA),
+             f"{n(sukses)} dari {n(sukses + gagal)} proses, {n(lewat)} dilewati karena datanya tidak berubah", AQUA),
             ("", "Proses gagal", n(gagal), "sistem mencoba ulang otomatis hingga 3 kali", ORANYE),
             ("", "Data ditolak", n(tolak), "baris tidak valid pada pembaruan terakhir tiap sumber", ABU_TUA),
         ])

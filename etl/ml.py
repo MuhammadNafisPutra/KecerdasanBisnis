@@ -1,17 +1,3 @@
-"""Machine Learning: prediksi persentase lemak tubuh member (regresi) dari kebiasaan latihan.
-
-Alur train_model():
-  DWH (fakta + dimensi batch member terakhir)
-    -> (data > ML_MAX_TRAIN_ROWS: ambil sampel acak) -> bagi data latih 80% / uji 20%
-    -> latih baseline (Linear Regression) + kandidat (Random Forest, Gradient Boosting)
-    -> validasi silang 5 lipat pada data latih, pilih champion = MAE validasi silang terkecil
-    -> gerbang kualitas: R2 uji champion >= ML_MIN_R2
-    -> simpan model ke Data Lake (models/), metrik ke dw.ml_model_run, prediksi ke dw.ml_prediction
-       dalam SATU transaksi (gagal = rollback, prediksi lama tetap dipakai dashboard)
-
-Fitur hanya kebiasaan latihan dan data tubuh dasar. fat_percentage adalah target dan
-BMI tidak dipakai (BMI diturunkan dari berat dan tinggi, yang sudah menjadi fitur).
-"""
 import json
 import logging
 import time
@@ -40,8 +26,6 @@ NUM_FEATURES = [
 CAT_FEATURES = ["gender", "workout_type"]
 FEATURES = NUM_FEATURES + CAT_FEATURES
 
-# Data latih diambil dari star schema batch member terakhir (bukan dari CSV),
-# sehingga model selalu memakai data yang sudah lolos aturan ETL dan rekonsiliasi.
 SQL_TRAINING = """
 SELECT m.member_key, s.load_batch_id AS data_batch_id,
        m.age, m.height_m, b.weight_kg, e.level_code AS experience_level,
@@ -60,10 +44,8 @@ ORDER BY m.member_key
 
 
 class ModelQualityError(Exception):
-    """Model champion tidak memenuhi gerbang kualitas; hasil tidak diterbitkan."""
+    pass
 
-
-# ---------------------------------------------------------------- bagian murni (tanpa database)
 
 def _preprocess(scale: bool) -> ColumnTransformer:
     num = StandardScaler() if scale else "passthrough"
@@ -74,7 +56,6 @@ def _preprocess(scale: bool) -> ColumnTransformer:
 
 
 def build_models(seed: int | None = None, n_jobs: int | None = None) -> dict:
-    """Nama model -> (peran, pipeline). Baseline sengaja sederhana sebagai pembanding."""
     seed = config.ML_RANDOM_STATE if seed is None else seed
     n_jobs = config.ML_N_JOBS if n_jobs is None else n_jobs
     return {
@@ -106,7 +87,6 @@ def validate_training_df(df: pd.DataFrame, min_rows: int | None = None) -> pd.Da
 
 
 def _importance(name: str, pipe: Pipeline) -> dict:
-    """Kontribusi fitur: feature_importances_ untuk model pohon, |koefisien| untuk regresi linear."""
     names = [n.split("__", 1)[1] for n in pipe.named_steps["prep"].get_feature_names_out()]
     model = pipe.named_steps["model"]
     raw = model.feature_importances_ if hasattr(model, "feature_importances_") else np.abs(model.coef_)
@@ -117,16 +97,12 @@ def _importance(name: str, pipe: Pipeline) -> dict:
 
 def evaluate_models(df: pd.DataFrame, seed: int | None = None, cv_folds: int | None = None,
                     test_size: float | None = None, n_jobs: int | None = None, max_rows: int | None = None):
-    """Latih dan evaluasi semua model. Mengembalikan (hasil per model, nama champion, pipeline champion,
-    DataFrame prediksi champion untuk semua baris)."""
     seed = config.ML_RANDOM_STATE if seed is None else seed
     cv_folds = config.ML_CV_FOLDS if cv_folds is None else cv_folds
     test_size = config.ML_TEST_SIZE if test_size is None else test_size
 
     max_rows = config.ML_MAX_TRAIN_ROWS if max_rows is None else max_rows
     X, y = df[FEATURES], df[TARGET]
-    # Data sangat besar: model dilatih dan dievaluasi pada sampel acak agar waktu dan memori
-    # tetap terkendali; prediksi tetap dibuat untuk SEMUA baris.
     pool = df.index if len(df) <= max_rows else df.sample(max_rows, random_state=seed).index
     idx_train, idx_test = train_test_split(pool, test_size=test_size, random_state=seed)
     cv = KFold(n_splits=cv_folds, shuffle=True, random_state=seed)
@@ -178,10 +154,7 @@ def evaluate_models(df: pd.DataFrame, seed: int | None = None, cv_folds: int | N
     return results, champion["model_name"], pipe, pred
 
 
-# ---------------------------------------------------------------- bagian dengan database / Data Lake
-
 def ensure_schema():
-    """Buat tabel dan view ML bila belum ada (database lama tidak perlu dibuat ulang)."""
     with db.transaction() as conn, conn.cursor() as cur:
         cur.execute((config.SQL_DIR / "09_ml.sql").read_text(encoding="utf-8"))
 
@@ -201,7 +174,6 @@ def _save_model(batch_id: int, name: str, pipe: Pipeline, results: list[dict]) -
 
 
 def train_model() -> dict:
-    """Satu batch training. Dicatat di etl_log dengan source_name 'ml_fat_model'."""
     ensure_schema()
     batch_id = audit.start_batch(config.SRC_ML, stage="train")
     try:
@@ -216,7 +188,7 @@ def train_model() -> dict:
 
         with audit.stage_timer(batch_id, "ml_train") as t:
             results, champ_name, pipe, pred = evaluate_models(df)
-            t["rows"] = results[0]["n_train"] + results[0]["n_test"]   # baris yang dipakai melatih
+            t["rows"] = results[0]["n_train"] + results[0]["n_test"]
         champ = next(r for r in results if r["is_champion"])
         base = next(r for r in results if r["model_role"] == "baseline")
         summary = " ; ".join(f"{r['model_name']} MAE={r['test_mae']:.2f} R2={r['test_r2']:.3f}" for r in results)

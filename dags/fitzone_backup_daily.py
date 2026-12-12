@@ -1,10 +1,3 @@
-"""DAG backup harian (Disaster Recovery).
-
-Jadwal : setiap hari pukul 01:00 WIB (sebelum pipeline member pukul 02:00, saat sistem sepi).
-Alur   : backup_database -> backup_data_lake -> uji_restore -> hapus_backup_lama
-Lokasi : ./backups/<YYYYMMDD_HHMMSS>/  (fitzone_dw.dump, data_lake_raw.tar.gz, manifest.json)
-Retensi: 7 hari terakhir + 1 backup per minggu selama 4 minggu.
-"""
 from datetime import timedelta
 
 from airflow import DAG
@@ -41,7 +34,7 @@ with DAG(
         from etl import backup
         return backup.verify_restore(folder)
 
-    @task(retries=0)  # hanya jalan bila uji restore LULUS: backup lama tidak dihapus saat backup baru gagal
+    @task(retries=0)
     def hapus_backup_lama() -> list:
         from etl import backup
         return backup.apply_retention()

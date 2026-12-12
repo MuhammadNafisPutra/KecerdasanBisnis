@@ -1,6 +1,3 @@
--- Staging: data diambil dari raw zone apa adanya (semua kolom teks),
--- ditambah nomor baris sumber dan nomor batch. Dikosongkan dan diisi ulang setiap batch.
-
 CREATE TABLE IF NOT EXISTS stg.stg_gym_members (
     source_row_no                  INTEGER NOT NULL,
     "Age"                          TEXT,
@@ -23,7 +20,6 @@ CREATE TABLE IF NOT EXISTS stg.stg_gym_members (
     source_name                    TEXT NOT NULL DEFAULT 'gym_csv'
 );
 
--- Data WHO GHO: semua indikator dan negara yang diambil, hanya gender laki-laki/perempuan
 CREATE TABLE IF NOT EXISTS stg.stg_who_gho (
     indicator_code        TEXT NOT NULL,
     spatial_dim_type      TEXT,
@@ -43,7 +39,6 @@ CREATE TABLE IF NOT EXISTS stg.stg_who_gho (
     source_name           TEXT NOT NULL DEFAULT 'who_gho_api'
 );
 
--- Daftar nama negara dari dimensi COUNTRY WHO GHO
 CREATE TABLE IF NOT EXISTS stg.stg_who_country (
     country_code     TEXT NOT NULL,
     country_name     TEXT,
