@@ -82,7 +82,12 @@ st.markdown(
                margin-bottom: 8px;}
       .temuan ol {margin: 0; padding-left: 18px;}
       .temuan li {font-size: 0.9rem; color: #1f1f1e; line-height: 1.5; margin: 3px 0;}
-      .kotak {font-size: 0.88rem; line-height: 1.55; color: #2b2b29; margin: 2px 0 8px 0;}
+      .kotak {font-size: 0.9rem; line-height: 1.6; color: #2b2b29; margin: 4px 0 10px 0; padding: 8px 12px;
+              border-left: 3px solid #8a8984; border-radius: 4px; background: #fbfaf8;}
+      .kotak.artinya {border-left-color: #2a78d6;}
+      .kotak.saran {border-left-color: #1baf7a;}
+      .kotak.awas {border-left-color: #e4572e; background: #fdf1ed;}
+      .kotak.intinya {border-left-color: #16181d; background: #ffffff; font-size: 0.95rem;}
       .merek {display: flex; align-items: center; gap: 12px; margin: -8px 0 18px 0;}
       .merek img {width: 52px; height: 52px; border-radius: 6px;}
       .merek .nama {font-size: 1.25rem; font-weight: 700; letter-spacing: 0.02em; color: #f4f3ef;}
@@ -113,7 +118,7 @@ def pct(v, d=1) -> str:
 
 # ---------------------------------------------------------------- komponen teks
 def hero(judul, pertanyaan, ket=""):
-    st.markdown(f"<div class='judul'><h1>{judul}</h1><p class='tanya'>Pertanyaan bisnis: {pertanyaan}</p>"
+    st.markdown(f"<div class='judul'><h1>{judul}</h1><p class='tanya'>Halaman ini menjawab: {pertanyaan}</p>"
                 f"<p class='ket'>{ket}</p></div>", unsafe_allow_html=True)
 
 
@@ -132,8 +137,9 @@ def temuan(daftar: list):
 
 
 def kotak(jenis, teks):
-    label = {"artinya": "Temuan", "saran": "Rekomendasi", "awas": "Perlu perhatian", "info": "Keterangan"}[jenis]
-    st.markdown(f"<div class='kotak'><b>{label}.</b> {teks}</div>", unsafe_allow_html=True)
+    label = {"artinya": "Artinya", "saran": "Saran", "awas": "Perhatian", "info": "Keterangan",
+             "intinya": "Intinya"}[jenis]
+    st.markdown(f"<div class='kotak {jenis}'><b>{label}:</b> {teks}</div>", unsafe_allow_html=True)
 
 
 def bagian(teks):
@@ -173,7 +179,8 @@ def form_prediksi(mae: float, program: pd.DataFrame | None = None):
     """Kalkulator: 6 input, fitur lain diisi median member dengan jenis kelamin dan level yang sama."""
     model, meta, batch = muat_model()
     if model is None or not NILAI_DEFAULT.exists():
-        st.info("Model belum tersedia untuk kalkulator. Jalankan tugas train_model di Airflow.")
+        st.info("Kalkulator belum bisa dipakai karena hasil pelatihan belum tersedia. Minta tim IT menjalankan "
+                "tugas train_model di Airflow.")
         return
     acuan = json.loads(NILAI_DEFAULT.read_text(encoding="utf-8"))
     rg = acuan["rentang"]
@@ -385,9 +392,10 @@ def terapkan_filter(df: pd.DataFrame, pilihan: dict) -> pd.DataFrame:
 # ---------------------------------------------------------------- sidebar & data
 ok, pesan = db.tersedia()
 if not ok:
-    st.error("Dashboard tidak dapat terhubung ke data warehouse. Pastikan container postgres berjalan "
-             "dan DASHBOARD_PASSWORD di file .env benar.")
-    st.caption(f"Detail: {pesan}")
+    st.error("Data belum dapat ditampilkan karena dashboard tidak terhubung ke database. Coba muat ulang "
+             "halaman beberapa saat lagi, atau hubungi tim IT.")
+    st.caption(f"Detail teknis untuk tim IT: pastikan container postgres berjalan dan DASHBOARD_PASSWORD di "
+               f"file .env benar ({pesan}).")
     st.stop()
 
 if LOGO.exists():
@@ -399,7 +407,10 @@ if LOGO.exists():
         unsafe_allow_html=True)
 else:
     st.sidebar.markdown("## FitZone BI")
-halaman = st.sidebar.radio("Halaman", HALAMAN)
+halaman = st.sidebar.radio("Halaman", HALAMAN, captions=[
+    "Gambaran umum kondisi member", "Apakah member baru rutin berlatih", "Latihan mana yang paling efektif",
+    "Member dibanding Indonesia dan dunia", "Kalkulator dan ketepatan perkiraan",
+    "Apakah data terbaru dan aman"])
 
 retensi = db.query("SELECT * FROM dw.mart_retensi_pemula")
 program = db.query("SELECT * FROM dw.mart_program_pemasaran")
@@ -414,18 +425,20 @@ for df_ in (retensi, program, pred):
                 pass
 
 st.sidebar.markdown("---")
-st.sidebar.markdown("**Saring data member**")
+st.sidebar.markdown("**Pilih kelompok member**")
 pilihan = {}
 for label, kolom in FILTER_KOLOM.items():
     sumber = retensi if kolom in retensi.columns else program
     opsi = sorted(sumber[kolom].dropna().unique().tolist())
-    pilihan[kolom] = st.sidebar.multiselect(label, opsi, placeholder="Semua")
-aktif = [f"{k}: {', '.join(map(str, v))}" for k, v in zip(FILTER_KOLOM, pilihan.values()) if v]
-if st.sidebar.button("Muat ulang data"):
+    pilihan[kolom] = st.sidebar.multiselect(label, opsi, placeholder="Semua",
+                                            format_func=lambda v: GENDER_ID.get(v, BMI_ID.get(v, v)))
+aktif = [f"{k} {', '.join(GENDER_ID.get(x, BMI_ID.get(x, str(x))) for x in v)}"
+         for k, v in zip(FILTER_KOLOM, pilihan.values()) if v]
+if st.sidebar.button("Perbarui tampilan data"):
     st.cache_data.clear()
     st.rerun()
-st.sidebar.caption("Kosongkan filter untuk melihat semua member. Filter tidak berlaku untuk halaman "
-                   "WHO dan ETL. Data diperbarui otomatis tiap 1 jam.")
+st.sidebar.caption("Biarkan kosong untuk melihat semua member. Pilihan ini tidak berlaku di halaman "
+                   "Benchmark WHO dan Kualitas Data & ETL. Angka diperbarui otomatis setiap 1 jam.")
 r = terapkan_filter(retensi, pilihan)
 p = terapkan_filter(program, pilihan)
 pr = terapkan_filter(pred, pilihan)
@@ -433,12 +446,13 @@ pr = terapkan_filter(pred, pilihan)
 
 def info_filter():
     if aktif:
-        st.info("Filter aktif → " + " · ".join(aktif) + f" ({n(len(r))} member)")
+        st.info("Sedang menampilkan: " + " · ".join(aktif) + f" ({n(len(r))} member). Kosongkan pilihan di "
+                "sisi kiri untuk melihat semua member.")
 
 
 def kosong(df) -> bool:
     if df.empty:
-        st.warning("Tidak ada member yang sesuai dengan filter. Kurangi pilihan filter di sisi kiri.")
+        st.warning("Tidak ada member yang cocok dengan pilihan ini. Kurangi pilihan di sisi kiri.")
         return True
     return False
 
@@ -446,29 +460,29 @@ def kosong(df) -> bool:
 # ================================================================ halaman
 if halaman == "Ringkasan Eksekutif":
     hero("Ringkasan Eksekutif", "Bagaimana kondisi kebugaran member FitZone saat ini?",
-         "Arahkan kursor ke grafik untuk melihat angka "
-         "detail.")
+         "Arahkan kursor (mouse) ke grafik untuk melihat angka detail. Gunakan pilihan di sisi kiri untuk "
+         "melihat kelompok member tertentu, misalnya hanya perempuan atau hanya pemula.")
     info_filter()
     if not kosong(r):
         gemuk = r.bmi_category.isin(["Overweight", "Obese"]).mean() * 100
         obes = (r.bmi >= 30).mean() * 100
         kpi([
-            ("", "Jumlah member", n(len(r)), "member aktif di data warehouse", BIRU),
+            ("", "Jumlah member", n(len(r)), "member yang tercatat", BIRU),
             ("", "Rata-rata lemak tubuh", pct(r.fat_percentage.mean()),
-             "rata-rata seluruh member", ORANYE),
-            ("", "Kalori per sesi", f"{n(r.calories_burned.mean())} kkal",
-             "rata-rata per sesi latihan", AQUA),
-            ("", "Frekuensi latihan", f"{n(r.workout_frequency_days_week.mean(), 1)} hari",
-             "rata-rata hari latihan per minggu", BIRU),
-            ("", "Member BMI ≥ 30", pct(obes),
-             "kategori obesitas menurut BMI", ORANYE),
+             "bagian berat badan yang berupa lemak", ORANYE),
+            ("", "Kalori per latihan", f"{n(r.calories_burned.mean())} kkal",
+             "rata-rata kalori terbakar dalam sekali latihan", AQUA),
+            ("", "Latihan per minggu", f"{n(r.workout_frequency_days_week.mean(), 1)} hari",
+             "rata-rata jumlah hari latihan", BIRU),
+            ("", "Member obesitas", pct(obes),
+             "BMI 30 ke atas (BMI = berat dibanding tinggi badan)", ORANYE),
         ])
 
         fq = r.groupby("workout_frequency_days_week").fat_percentage.mean()
         lv = r.groupby("experience_name").fat_percentage.mean()
         pemula = r[r.experience_level == 1]
         belum = int((pemula.workout_frequency_days_week < 3).sum())
-        bagian("Temuan utama")
+        bagian("Hal penting yang perlu diketahui")
         tem = []
         if len(fq) >= 2:
             tem.append(("Frekuensi latihan",
@@ -488,7 +502,7 @@ if halaman == "Ringkasan Eksekutif":
                     "sebagai ukuran utama.", ORANYE))
         temuan(tem)
 
-        bagian("Detail")
+        bagian("Penjelasan per topik")
         a, b = st.columns(2)
         with a, st.container(border=True):
             tampil(garis([f"{int(i)} hari" for i in fq.index], list(fq.values),
@@ -501,33 +515,35 @@ if halaman == "Ringkasan Eksekutif":
                 kotak("artinya", f"Lemak tubuh member yang berlatih 2 dan 3 hari per minggu hampir sama. "
                                  f"Penurunan terbesar terjadi pada {int(tajam)} hari per minggu, yaitu "
                                  f"{n(abs(turun.min()), 1)} poin.")
-                kotak("saran", "Member yang baru berlatih 2-3 hari per minggu diarahkan untuk menambah "
-                               "frekuensi latihan secara bertahap.")
+                kotak("saran", "Ajak member yang baru berlatih 2-3 hari per minggu untuk menambah hari latihan "
+                               "sedikit demi sedikit.")
         with b, st.container(border=True):
             s = r.groupby("bmi_category").size().reindex([u for u in URUT_BMI if u in r.bmi_category.unique()])
             tot = s.sum()
             s.index = [BMI_ID.get(i, i) for i in s.index]
             tampil(batang(s, "Sebaran member menurut kategori BMI",
-                          "Kurus < 18,5 · Normal 18,5–24,9 · Gemuk 25–29,9 · Obesitas ≥ 30",
+                          "BMI: Kurus < 18,5 · Normal 18,5–24,9 · Gemuk 25–29,9 · Obesitas ≥ 30",
                           warna_per={"Kurus": ABU, "Normal": AQUA, "Gemuk": KUNING, "Obesitas": ORANYE},
                           label=[f"{n(v)} ({pct(100 * v / tot, 0)})" for v in s.values],
                           ylabel="Jumlah member", hover_satuan=" member"))
             kotak("artinya", f"{pct(100 * s.get('Normal', 0) / tot, 0)} member berada pada kategori normal dan "
-                             f"{pct(gemuk, 0)} berada di atas normal. BMI tidak membedakan massa otot dan lemak.")
-            kotak("saran", "BMI dipakai sebagai skrining awal, sedangkan persentase lemak tubuh dipakai "
-                           "sebagai KPI utama kebugaran member.")
+                             f"{pct(gemuk, 0)} di atas normal. BMI hanya membandingkan berat dan tinggi, sehingga "
+                             "orang berotot pun bisa tergolong gemuk.")
+            kotak("saran", "Pakai BMI untuk pemeriksaan awal saja. Ukuran utama kebugaran member sebaiknya "
+                           "persentase lemak tubuh.")
         c, d = st.columns(2)
         with c, st.container(border=True):
             tampil(batang(lv, "Lemak tubuh menurut level pengalaman",
-                          "Oranye = level dengan hasil terbaik", urut=URUT_LEVEL, sorot="Mahir", des=1,
+                          "Rata-rata persentase lemak tubuh. Oranye = level dengan hasil terbaik", urut=URUT_LEVEL, sorot="Mahir", des=1,
                           satuan="%", ylabel="% lemak tubuh"))
             if {"Pemula", "Menengah", "Mahir"} <= set(lv.index):
                 kotak("artinya", f"Lemak tubuh pemula ({pct(lv['Pemula'])}) dan menengah ({pct(lv['Menengah'])}) "
                                  f"hampir sama, sedangkan member mahir jauh lebih rendah ({pct(lv['Mahir'])}).")
-                kotak("saran", "Program progresi yang menambah lama sesi seiring naiknya level member.")
+                kotak("saran", "Buat program bertahap: lama latihan ditambah sedikit demi sedikit seiring naiknya "
+                               "level member.")
         with d, st.container(border=True):
             s = r.workout_type.value_counts().sort_values(ascending=False)
-            tampil(batang(s, "Jumlah peminat per jenis latihan", "Diurutkan dari yang terbanyak",
+            tampil(batang(s, "Jumlah peminat per jenis latihan", "Jumlah member, diurutkan dari yang terbanyak",
                           horizontal=True, tinggi=300, satuan=" member",
                           sorot=s.index[0], hover_satuan=" member"))
             kotak("artinya", f"{s.index[0]} paling banyak diikuti ({n(s.iloc[0])} member). Selisihnya dengan "
@@ -536,8 +552,9 @@ if halaman == "Ringkasan Eksekutif":
 
 elif halaman == "Retensi & Pemula":
     hero("Retensi & Pemula", "Apakah member baru (pemula) sudah berlatih secara rutin?",
-         "Data tidak memiliki tanggal bergabung maupun status berhenti, sehingga retensi diukur dari "
-         "keteraturan latihan. Member disebut rutin bila berlatih minimal 3 hari per minggu.")
+         "Data tidak mencatat kapan member bergabung atau berhenti, sehingga keaktifan dilihat dari seberapa "
+         "sering member berlatih. Member disebut rutin bila berlatih minimal 3 hari per minggu. Pemula yang "
+         "belum rutin adalah kelompok yang paling mudah berhenti.")
     info_filter()
     if not kosong(r):
         pemula = r[r.experience_level == 1]
@@ -550,7 +567,8 @@ elif halaman == "Retensi & Pemula":
              f"{pct(100 * belum / max(len(pemula), 1))} pemula berlatih kurang dari 3 hari", ORANYE),
             ("", "Member rutin", pct(100 * r.is_rutin_3x.astype(bool).mean()),
              "member yang berlatih minimal 3 hari per minggu", AQUA),
-            ("", "Menit latihan per minggu", n(wm.mean()), "rata-rata; anjuran WHO minimal 150 menit", BIRU),
+            ("", "Menit latihan per minggu", n(wm.mean()), "rata-rata; anjuran WHO minimal 150 menit "
+             "(2,5 jam)", BIRU),
         ])
         a, b = st.columns(2)
         with a, st.container(border=True):
@@ -563,8 +581,8 @@ elif halaman == "Retensi & Pemula":
                 lain = ", ".join(f"{k.lower()} {pct(v)}" for k, v in s.items() if k != "Pemula")
                 kotak("artinya", f"Baru {pct(s['Pemula'])} pemula yang rutin berlatih ({lain}). Sebanyak "
                                  f"{n(belum)} pemula belum rutin dan paling berisiko berhenti.")
-                kotak("saran", "Program pendampingan 8 minggu untuk pemula dengan target minimal 3 sesi per "
-                               "minggu dan pengingat jadwal.")
+                kotak("saran", "Buat program pendampingan 8 minggu untuk pemula dengan target minimal 3 kali "
+                               "latihan per minggu, disertai pengingat jadwal.")
         with b, st.container(border=True):
             t = r.groupby(["workout_frequency_days_week", "experience_name"]).size().unstack(fill_value=0)
             fig = go.Figure()
@@ -580,7 +598,7 @@ elif halaman == "Retensi & Pemula":
             fig.update_layout(barmode="group", bargroupgap=0.08)
             fig.update_yaxes(range=[0, float(t.values.max()) * 1.28])
             tampil(_gaya(fig, "Frekuensi latihan per minggu menurut level",
-                         "Jumlah member per frekuensi latihan, dipisah per level", ylabel="Jumlah member",
+                         "Jumlah member menurut berapa hari mereka berlatih dalam seminggu", ylabel="Jumlah member",
                          xlabel="Hari latihan per minggu", legend=True))
             kotak("artinya", "Pemula berlatih 2-3 hari per minggu, sedangkan member menengah dan mahir "
                              "berlatih 3-5 hari per minggu.")
@@ -611,22 +629,23 @@ elif halaman == "Retensi & Pemula":
             if {"Pemula", "Mahir"} <= set(s.index):
                 kotak("artinya", f"Rata-rata satu sesi pemula {n(s['Pemula'])} menit, sedangkan member mahir "
                                  f"{n(s['Mahir'])} menit.")
-                kotak("saran", "Lama sesi pemula dinaikkan bertahap, tidak langsung disamakan dengan sesi "
+                kotak("saran", "Tambah lama latihan pemula secara bertahap, jangan langsung disamakan dengan "
                                "member mahir.")
 
 elif halaman == "Program & Pemasaran":
     hero("Program & Pemasaran", "Program latihan seperti apa yang paling efektif untuk dipromosikan?",
-         "Hasil latihan berupa kalori terbakar dan lemak tubuh dibandingkan menurut lama sesi dan jenis kelas.")
+         "Hasil latihan (kalori terbakar dan lemak tubuh) dibandingkan menurut lama latihan dan jenis kelas. "
+         "Satu sesi = satu kali datang berlatih.")
     info_filter()
     if not kosong(p):
         dur = p.groupby("duration_group").calories_burned.mean().reindex(URUT_DURASI).dropna()
         cph = p.groupby("workout_type").calories_per_hour.mean()
         kpi([
             ("", "Kalori per jam", f"{n(p.calories_per_hour.mean())} kkal", "rata-rata semua jenis latihan", ORANYE),
-            ("", "Efek sesi panjang",
+            ("", "Sesi panjang vs pendek",
              f"{n(dur.iloc[-1] / dur.iloc[0], 1)}x" if len(dur) >= 2 else "-",
-             "kalori sesi > 1,5 jam dibanding sesi < 1 jam", BIRU),
-            ("", "Kalori/jam tertinggi", str(cph.idxmax()),
+             "kalori sesi lebih dari 1,5 jam dibanding sesi kurang dari 1 jam", BIRU),
+            ("", "Kalori per jam tertinggi", str(cph.idxmax()),
              f"{n(cph.max())} kkal per jam, selisih {n(cph.max() - cph.min())} kkal dengan yang terendah", AQUA),
             ("", "Rata-rata lemak tubuh", pct(p.fat_percentage.mean()), "rata-rata member pada filter ini", BIRU),
         ])
@@ -647,7 +666,7 @@ elif halaman == "Program & Pemasaran":
                 kotak("artinya", f"Member dengan sesi lebih dari 1,5 jam memiliki rata-rata lemak {pct(s2.iloc[-1])}, "
                                  f"sedangkan sesi yang lebih pendek sekitar {pct(s2.iloc[:-1].mean())}. Kelompok sesi "
                                  "panjang didominasi member mahir.")
-        kotak("saran", "Paket layanan disusun berdasarkan lama sesi, misalnya paket 60 menit dan 90 menit.")
+        kotak("saran", "Susun paket layanan berdasarkan lama latihan, misalnya paket 60 menit dan 90 menit.")
 
         bagian("Perbandingan jenis latihan")
         c, d = st.columns(2)
@@ -657,10 +676,10 @@ elif halaman == "Program & Pemasaran":
             tampil(dot_plot(p.groupby("workout_type").fat_percentage.mean(), "Lemak tubuh, per jenis latihan",
                             satuan="%", des=1))
         kotak("artinya", f"Kalori per jam keempat jenis latihan hampir sama ({n(cph.min())}-{n(cph.max())} kkal), "
-                         "begitu pula rata-rata lemak tubuhnya. Perbedaan hasil datang dari lama sesi, bukan dari "
-                         "jenis kelas.")
-        kotak("saran", "Materi pemasaran tidak mengklaim satu kelas paling membakar kalori. Member memilih "
-                       "kelas sesuai preferensi.")
+                         "begitu pula rata-rata lemak tubuhnya. Jadi hasil latihan lebih ditentukan oleh lamanya "
+                         "latihan, bukan oleh jenis kelas.")
+        kotak("saran", "Promosi tidak perlu menyebut satu kelas paling membakar kalori. Biarkan member memilih "
+                       "kelas yang paling mereka sukai.")
         bagian("Ringkasan per jenis latihan")
         tabel = p.groupby("workout_type").agg(
             member=("member_key", "count"), kalori_per_jam=("calories_per_hour", "mean"),
@@ -678,12 +697,12 @@ elif halaman == "Program & Pemasaran":
         })
 
 elif halaman == "Benchmark WHO":
-    hero("Benchmark WHO", "Bagaimana kondisi member dibanding masyarakat Indonesia dan dunia?",
-         "Angka pembanding berasal dari WHO Global Health Observatory pada tahun terbaru yang tersedia. "
-         "Member gym bukan sampel acak penduduk, sehingga perbandingan ini bersifat indikatif.")
+    hero("Benchmark WHO", "Bagaimana kondisi member dibanding penduduk Indonesia dan dunia?",
+         "Angka pembanding diambil dari WHO (Organisasi Kesehatan Dunia), tahun terbaru yang tersedia. Member "
+         "gym berbeda dengan penduduk pada umumnya, jadi perbandingan ini hanya sebagai gambaran.")
     bm = db.query("SELECT * FROM dw.mart_benchmark_who ORDER BY indicator_name, gender")
     nama = {"obesity_pct": "Obesitas (BMI ≥ 30)", "overweight_pct": "Kelebihan berat badan (BMI ≥ 25)",
-            "mean_bmi": "Rata-rata BMI", "insufficient_activity_pct": "Kurang aktif fisik"}
+            "mean_bmi": "Rata-rata BMI", "insufficient_activity_pct": "Kurang aktif bergerak"}
     satuan_ind = {"mean_bmi": ""}
     bagian("Member FitZone vs penduduk dewasa Indonesia")
     indikator = st.selectbox("Pilih indikator", list(nama), format_func=lambda x: nama[x])
@@ -717,16 +736,16 @@ elif halaman == "Benchmark WHO":
                                f"{n(abs(m_ - w_), 1)} poin {arah}")
             kotak("artinya", "Member FitZone dibanding penduduk Indonesia: " + "; ".join(kalimat) + ".")
             if indikator in ("obesity_pct", "overweight_pct", "mean_bmi"):
-                kotak("saran", "Angka BMI member laki-laki yang tinggi lebih banyak dipengaruhi massa otot. "
-                               "Persentase lemak tubuh tetap menjadi KPI utama, sedangkan angka WHO dipakai "
-                               "sebagai konteks.")
+                kotak("saran", "BMI member laki-laki yang tinggi lebih banyak disebabkan otot, bukan lemak. "
+                               "Karena itu ukuran utama tetap persentase lemak tubuh; angka WHO dipakai sebagai "
+                               "pembanding saja.")
         with st.expander("Lihat tabel angka"):
             st.dataframe(sub.assign(gender=gx)[["gender", "n_member", "member_value", "who_value", "who_low",
                                                 "who_high", "selisih_member_minus_who"]],
                          hide_index=True, column_config={
                              "gender": "Jenis kelamin", "n_member": "Jumlah member", "member_value": "Member",
-                             "who_value": "Indonesia (WHO)", "who_low": "Batas bawah WHO",
-                             "who_high": "Batas atas WHO", "selisih_member_minus_who": "Selisih"})
+                             "who_value": "Indonesia (WHO)", "who_low": "Perkiraan terendah WHO",
+                             "who_high": "Perkiraan tertinggi WHO", "selisih_member_minus_who": "Selisih"})
 
     bagian("Posisi Indonesia di antara negara lain")
     ct_all = db.query("SELECT * FROM dw.mart_who_country_latest")
@@ -753,7 +772,8 @@ elif halaman == "Benchmark WHO":
             kpi([
                 ("", "Peringkat Indonesia", f"{rank} dari {len(ct)}", "peringkat 1 = angka tertinggi di dunia", BIRU),
                 ("", "Angka Indonesia", f"{n(vi, 1)}{stn2}", f"data tahun {int(idn.year.iloc[0])}", ORANYE),
-                ("", "Nilai tengah dunia", f"{n(median, 1)}{stn2}", "median seluruh negara", ABU_TUA),
+                ("", "Nilai tengah dunia", f"{n(median, 1)}{stn2}",
+                 "separuh negara di atas angka ini, separuh di bawah", ABU_TUA),
             ])
         top = pd.concat([ct.head(10), idn]).drop_duplicates("country_code")
         warna = [ORANYE if c == "IDN" else ABU for c in top.country_code]
@@ -775,20 +795,21 @@ elif halaman == "Benchmark WHO":
                                  f"{n(vi, 1)}{stn2}, {posisi} nilai tengah dunia ({n(median, 1)}{stn2}).")
 
 elif halaman == "Prediksi Lemak Tubuh (ML)":
-    hero("Prediksi Lemak Tubuh (ML)", "Seberapa akurat model memperkirakan persentase lemak tubuh member?",
-         "Model memperkirakan persentase lemak tubuh dari data latihan member, seperti lama sesi, level "
-         "pengalaman, dan berat badan. Member yang lemak tubuhnya jauh di atas perkiraan menjadi prioritas "
-         "pendampingan trainer.")
+    hero("Prediksi Lemak Tubuh (ML)", "Berapa perkiraan lemak tubuh seorang member, dan seberapa tepat "
+         "perkiraannya?",
+         f"Sistem belajar dari data {n(len(pred))} member untuk memperkirakan persentase lemak tubuh dari kebiasaan "
+         "latihan, seperti lama latihan, level, dan berat badan. Member yang lemak tubuhnya jauh di atas "
+         "perkiraan menjadi prioritas pendampingan trainer.")
     ev = db.query("SELECT * FROM dw.mart_ml_evaluasi ORDER BY test_mae")
     if ev.empty or pred.empty:
-        st.warning("Belum ada hasil model. Jalankan tugas train_model di Airflow terlebih dahulu.")
+        st.warning("Hasil perkiraan belum tersedia. Minta tim IT menjalankan tugas train_model di Airflow.")
     else:
         for c in ("test_mae", "test_rmse", "test_r2", "cv_mae_mean", "cv_r2_mean", "mae_lebih_baik_pct",
                   "train_sec"):
             ev[c] = pd.to_numeric(ev[c], errors="coerce")
         champ = ev[ev.is_champion].iloc[0]
         base = ev[ev.model_role == "baseline"].iloc[0]
-        nama_model = {"linear_regression": "Linear Regression (baseline)", "random_forest": "Random Forest",
+        nama_model = {"linear_regression": "Linear Regression (pembanding)", "random_forest": "Random Forest",
                       "gradient_boosting": "Gradient Boosting"}
         nm_champ = nama_model.get(champ.model_name, champ.model_name)
         uji = pr[pr.split == "uji"].copy()
@@ -797,44 +818,49 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
                 uji[c] = uji[c].astype(float)
         tepat = 100 * (uji.residual.abs() < 3).mean() if not uji.empty else float("nan")
         kpi([
-            ("", "Model terpilih", nm_champ, "MAE validasi silang paling kecil", BIRU),
-            ("", "Rata-rata selisih (MAE)", f"{n(champ.test_mae, 2)} poin",
-             f"baseline {n(base.test_mae, 2)} poin", AQUA),
-            ("", "Variasi yang dijelaskan (R²)", pct(100 * champ.test_r2, 1),
-             f"baseline {pct(100 * base.test_r2, 1)}", BIRU),
-            ("", "Di atas perkiraan", n((uji.residual >= 3).sum()) if not uji.empty else "-",
-             f"dari {n(len(uji))} member uji, lemak lebih dari 3 poin di atas perkiraan", ORANYE),
+            ("", "Metode yang dipakai", nm_champ, "paling tepat dari 3 metode yang dicoba", BIRU),
+            ("", "Rata-rata meleset", f"{n(champ.test_mae, 2)} poin",
+             f"metode pembanding meleset {n(base.test_mae, 2)} poin (MAE)", AQUA),
+            ("", "Tingkat ketepatan", pct(100 * champ.test_r2, 1),
+             f"perbedaan lemak antar member yang bisa dijelaskan; pembanding {pct(100 * base.test_r2, 1)} (R²)",
+             BIRU),
+            ("", "Perlu perhatian trainer", n((uji.residual >= 3).sum()) if not uji.empty else "-",
+             f"dari {n(len(uji))} member yang diuji, lemaknya lebih dari 3 poin di atas perkiraan", ORANYE),
         ])
-        kotak("artinya", f"{nm_champ} menghasilkan MAE {n(champ.test_mae, 2)} poin, "
-                         f"{n(champ.mae_lebih_baik_pct, 1)}% lebih baik dari baseline Linear Regression. "
-                         f"Sebanyak {pct(tepat, 0)} prediksi pada data uji meleset kurang dari 3 poin.")
+        kotak("artinya", f"Perkiraan lemak tubuh rata-rata hanya meleset {n(champ.test_mae, 2)} poin persen, "
+                         f"{n(champ.mae_lebih_baik_pct, 1)}% lebih tepat dibanding metode pembanding yang sederhana. "
+                         f"Sebanyak {pct(tepat, 0)} perkiraan meleset kurang dari 3 poin.")
         bagian("Kalkulator perkiraan lemak tubuh")
+        st.caption("Isi data seorang member, lalu tekan Hitung perkiraan. Hasilnya bisa dibandingkan dengan "
+                   "hasil ukur alat bila ada.")
         with st.container(border=True):
             form_prediksi(float(champ.test_mae), program)
-        bagian("Perbandingan model")
+        bagian("Perbandingan 3 metode perhitungan")
         a, b = st.columns(2)
         with a, st.container(border=True):
             s = ev.set_index(ev.model_name.map(lambda m: nama_model.get(m, m))).test_mae.sort_values()
-            tampil(batang(s, "MAE tiap model", "Rata-rata selisih prediksi; makin kecil makin baik",
+            tampil(batang(s, "Rata-rata meleset per metode", "Dalam poin persen lemak tubuh; makin kecil makin tepat",
                           sorot=nm_champ, des=2, satuan=" poin", horizontal=True, tinggi=300))
         with b, st.container(border=True):
             s = ev.set_index(ev.model_name.map(lambda m: nama_model.get(m, m))).test_r2.sort_values(
                 ascending=False) * 100
-            tampil(batang(s, "R² tiap model", "Porsi variasi lemak tubuh yang dijelaskan model; makin besar makin baik",
+            tampil(batang(s, "Tingkat ketepatan per metode", "Makin besar makin tepat",
                           sorot=nm_champ, des=1, satuan="%", horizontal=True, tinggi=300))
-        with st.expander("Lihat tabel evaluasi lengkap"):
+        with st.expander("Detail teknis untuk tim data"):
             tab = ev[["model_name", "model_role", "cv_mae_mean", "cv_r2_mean", "test_mae", "test_rmse", "test_r2",
                       "mae_lebih_baik_pct", "train_sec", "is_champion"]].copy()
             tab["model_name"] = tab.model_name.map(lambda m: nama_model.get(m, m))
             st.dataframe(tab, hide_index=True, column_config={
-                "model_name": "Model", "model_role": "Peran", "cv_mae_mean": "MAE validasi silang",
+                "model_name": "Metode", "model_role": "Peran", "cv_mae_mean": "MAE validasi silang",
                 "cv_r2_mean": "R² validasi silang", "test_mae": "MAE uji", "test_rmse": "RMSE uji",
-                "test_r2": "R² uji", "mae_lebih_baik_pct": "Lebih baik dari baseline (%)",
+                "test_r2": "R² uji", "mae_lebih_baik_pct": "Lebih baik dari pembanding (%)",
                 "train_sec": "Waktu latih (detik)", "is_champion": "Terpilih"})
         if uji.empty:
-            st.info("Tidak ada data uji pada filter ini.")
+            st.info("Tidak ada member yang diuji pada pilihan ini. Kurangi pilihan di sisi kiri.")
         else:
-            bagian(f"Hasil prediksi pada {n(len(uji))} member data uji")
+            bagian(f"Uji ketepatan pada {n(len(uji))} member")
+            st.caption("Sebelum dipakai, perkiraan dicek pada member yang hasil ukurnya sudah diketahui tetapi "
+                       "tidak dipakai saat sistem belajar. Hasilnya dibandingkan di bawah ini.")
             c, d = st.columns(2)
             warna_status = {"Sesuai perkiraan": BIRU, "Di atas perkiraan": ORANYE, "Di bawah perkiraan": AQUA}
             with c, st.container(border=True):
@@ -844,7 +870,7 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
                 fig.add_trace(go.Scatter(x=[lo, hi, hi, lo], y=[lo - 3, hi - 3, hi + 3, lo + 3], fill="toself",
                                          fillcolor="rgba(42,120,214,0.07)", line=dict(width=0), mode="lines",
                                          showlegend=False, hoverinfo="skip"))
-                fig.add_trace(go.Scatter(x=[lo, hi], y=[lo, hi], mode="lines", name="Prediksi tepat",
+                fig.add_trace(go.Scatter(x=[lo, hi], y=[lo, hi], mode="lines", name="Perkiraan tepat",
                                          line=dict(color=ABU_TUA, dash="dot", width=1.5), hoverinfo="skip"))
                 for status, w in warna_status.items():
                     g = uji[uji.status_prediksi == status]
@@ -855,11 +881,13 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
                         marker=dict(color=w, size=9, opacity=0.85, line=dict(color="white", width=1.5)),
                         customdata=g[["member_key", "gender", "workout_type", "residual"]].values,
                         hovertemplate="<b>Member %{customdata[0]}</b> (%{customdata[1]}, %{customdata[2]})<br>"
-                                      "Aktual %{x:.1f}% · prediksi %{y:.1f}%<br>"
+                                      "Hasil ukur %{x:.1f}% · perkiraan %{y:.1f}%<br>"
                                       "Selisih %{customdata[3]:+.1f} poin<extra></extra>"))
-                tampil(_gaya(fig, "Lemak tubuh aktual dan prediksi",
-                             "Satu titik mewakili satu member; pita biru menandai selisih kurang dari 3 poin",
-                             xlabel="Lemak tubuh aktual (%)", ylabel="Prediksi (%)", tinggi=450, legend=True))
+                tampil(_gaya(fig, "Hasil ukur dibanding perkiraan",
+                             "Satu titik = satu member. Makin dekat ke garis titik-titik, makin tepat; "
+                             "pita biru = meleset kurang dari 3 poin",
+                             xlabel="Lemak tubuh hasil ukur (%)", ylabel="Lemak tubuh perkiraan (%)", tinggi=450,
+                             legend=True))
             with d, st.container(border=True):
                 fig = go.Figure()
                 res = uji.residual
@@ -875,12 +903,12 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
                     fig.add_vline(x=x, line_dash="dot", line_color=ABU_TUA)
                 fig.add_annotation(x=0, y=1.02, yref="paper", text="sesuai perkiraan", showarrow=False,
                                    font=dict(color=BIRU, size=11))
-                tampil(_gaya(fig, "Sebaran selisih prediksi",
-                             "Selisih = lemak aktual dikurangi prediksi",
-                             xlabel="Selisih (poin %)", ylabel="Jumlah member", tinggi=450, legend=True))
+                tampil(_gaya(fig, "Seberapa jauh perkiraan meleset",
+                             "Selisih = hasil ukur dikurangi perkiraan; di antara dua garis = sesuai perkiraan",
+                             xlabel="Selisih (poin persen)", ylabel="Jumlah member", tinggi=450, legend=True))
                 atas = int((res >= 3).sum())
-                kotak("artinya", f"{n(atas)} dari {n(len(uji))} member uji ({pct(100 * atas / len(uji))}) memiliki "
-                                 "lemak tubuh lebih dari 3 poin di atas perkiraan. Hasil member tersebut lebih buruk "
+                kotak("artinya", f"{n(atas)} dari {n(len(uji))} member yang diuji ({pct(100 * atas / len(uji))}) "
+                                 "memiliki lemak tubuh lebih dari 3 poin di atas perkiraan. Hasil mereka lebih buruk "
                                  "dari yang wajar untuk kebiasaan latihannya.")
             fi = champ.feature_importance
             if isinstance(fi, dict) and fi:
@@ -895,32 +923,37 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
                 s = (s.head(8) / total * 100)
                 s.index = [label.get(i, i.replace("workout_type_", "Jenis: ")) for i in s.index]
                 with st.container(border=True):
-                    tampil(batang(s, "Feature importance model terpilih",
-                                  "Persentase kontribusi tiap fitur terhadap prediksi",
+                    tampil(batang(s, "Hal yang paling memengaruhi perkiraan",
+                                  "Persentase pengaruh tiap data terhadap hasil perkiraan",
                                   sorot=list(s.index[:3]), des=1, satuan="%", horizontal=True, tinggi=360))
                     kotak("artinya", f"{s.index[0]}, {s.index[1].lower()}, dan {s.index[2].lower()} menyumbang "
-                                     f"{pct(s.iloc[:3].sum(), 0)} kontribusi. Fitur-fitur ini saling berkorelasi, "
-                                     "sehingga tidak dapat dibaca sebagai hubungan sebab-akibat.")
+                                     f"{pct(s.iloc[:3].sum(), 0)} pengaruh. Ini menunjukkan data yang paling "
+                                     "diperhatikan sistem, bukan berarti satu hal menjadi penyebab langsung lemak "
+                                     "tubuh.")
             bagian("Daftar prioritas pendampingan trainer")
             prio = uji[uji.residual >= 3].sort_values("residual", ascending=False)
-            kotak("saran", "Trainer memakai daftar member berstatus Di atas perkiraan setiap minggu untuk "
-                           "konsultasi prioritas, misalnya terkait pola makan dan teknik latihan.")
+            kotak("saran", "Setiap minggu trainer memakai daftar ini untuk mengajak member berkonsultasi lebih "
+                           "dulu, misalnya tentang pola makan dan teknik latihan. Urutan teratas paling jauh dari "
+                           "perkiraan.")
             prio = prio.assign(gender=prio.gender.map(lambda g: GENDER_ID.get(g, g)))
             st.dataframe(prio[["member_key", "gender", "age_group", "experience_name", "workout_type",
                                "fat_actual", "fat_predicted", "residual"]], hide_index=True, column_config={
-                "member_key": "Member", "gender": "Jenis kelamin", "age_group": "Kelompok usia",
+                "member_key": "No. member", "gender": "Jenis kelamin", "age_group": "Kelompok usia",
                 "experience_name": "Level", "workout_type": "Jenis latihan",
-                "fat_actual": st.column_config.NumberColumn("Lemak aktual", format="%.1f%%"),
-                "fat_predicted": st.column_config.NumberColumn("Prediksi", format="%.1f%%"),
+                "fat_actual": st.column_config.NumberColumn("Lemak hasil ukur", format="%.1f%%"),
+                "fat_predicted": st.column_config.NumberColumn("Lemak perkiraan", format="%.1f%%"),
                 "residual": st.column_config.NumberColumn("Selisih (poin)", format="%+.1f")})
 
 else:  # Kualitas Data & ETL
-    hero("Kualitas Data & ETL", "Apakah data yang tampil di dashboard sudah tervalidasi dan terbaru?",
-         "Pipeline ETL dijalankan Apache Airflow untuk mengambil data CSV member dan API WHO, memvalidasi, "
-         "lalu memuatnya ke data warehouse. Halaman ini memantau hasil setiap batch dan backup harian.")
+    hero("Kualitas Data & ETL", "Apakah data di dashboard ini sudah benar, terbaru, dan aman?",
+         "Setiap hari sistem otomatis mengambil data member dan data WHO, memeriksa kebenarannya, lalu "
+         "menyimpannya ke gudang data (proses ini disebut ETL). Setiap malam data juga dicadangkan (backup). "
+         "Halaman ini menunjukkan apakah kedua proses itu berjalan lancar.")
+    sumber_id = {"gym_csv": "Data member (CSV)", "who_gho_api": "Data WHO (API)",
+                 "ml_fat_model": "Model perkiraan lemak"}
     etl = db.query("SELECT * FROM etl_audit.v_ringkasan_etl ORDER BY batch_id DESC, started_at DESC")
     if etl.empty:
-        st.info("Belum ada riwayat ETL.")
+        st.info("Belum ada riwayat pembaruan data.")
     else:
         sukses = int((etl.status == "SUCCESS").sum())
         gagal = int((etl.status == "FAILED").sum())
@@ -930,31 +963,38 @@ else:  # Kualitas Data & ETL
         # hanya batch sukses terakhir tiap sumber, agar baris yang sama tidak terhitung berulang
         terakhir = etl[etl.status == "SUCCESS"].drop_duplicates("source_name")
         tolak = int(pd.to_numeric(terakhir.rows_rejected).fillna(0).sum())
+        if not terakhir.empty:
+            akhir = pd.to_datetime(terakhir.started_at).max()
+            kotak("intinya", f"Pembaruan data terakhir berhasil pada {akhir:%d-%m-%Y pukul %H.%M}. "
+                             f"{berhasil} proses yang dijalankan berhasil, dan {n(tolak)} baris data yang tidak "
+                             "valid otomatis ditolak sehingga tidak ikut dihitung di dashboard.")
         kpi([
-            ("", "Total proses", n(len(etl)), "batch yang tercatat di etl_log", BIRU),
-            ("", "Tingkat keberhasilan", berhasil, f"{n(sukses)} dari {n(sukses + gagal)} proses, {n(lewat)} dilewati (file sama)", AQUA),
-            ("", "Proses gagal", n(gagal), "dicoba ulang otomatis hingga 3 kali", ORANYE),
-            ("", "Baris data ditolak", n(tolak), "pada proses sukses terakhir tiap sumber", ABU_TUA),
+            ("", "Total proses", n(len(etl)), "pembaruan data yang tercatat", BIRU),
+            ("", "Tingkat keberhasilan", berhasil,
+             f"{n(sukses)} dari {n(sukses + gagal)} proses; {n(lewat)} dilewati karena datanya tidak berubah", AQUA),
+            ("", "Proses gagal", n(gagal), "sistem mencoba ulang otomatis hingga 3 kali", ORANYE),
+            ("", "Data ditolak", n(tolak), "baris tidak valid pada pembaruan terakhir tiap sumber", ABU_TUA),
         ])
         if gagal:
             g = etl[etl.status == "FAILED"].iloc[0]
-            kotak("awas", f"Batch gagal terakhir berasal dari sumber {g.source_name} pada tahap {g.stage}. "
-                          f"Pesan: {str(g.error_message)[:160]}. Data warehouse tetap memakai data valid terakhir.")
+            kotak("awas", f"Proses gagal terakhir: {sumber_id.get(g.source_name, g.source_name)} pada tahap "
+                          f"{g.stage}. Pesan: {str(g.error_message)[:160]}. Dashboard tetap memakai data benar "
+                          "yang terakhir.")
         a, b = st.columns(2)
         status_id = {"SUCCESS": "Berhasil", "FAILED": "Gagal", "RUNNING": "Berjalan", "SKIPPED": "Dilewati"}
         with a, st.container(border=True):
             s = etl.status.value_counts()
             s.index = [status_id.get(i, i) for i in s.index]
-            tampil(batang(s, "Hasil proses ETL", "Jumlah proses menurut status",
-                          warna_per={"Berhasil": AQUA, "Gagal": ORANYE, "Berjalan": BIRU},
+            tampil(batang(s, "Hasil proses pembaruan data", "Dilewati = data tidak berubah sehingga tidak "
+                          "perlu diproses ulang",
+                          warna_per={"Berhasil": AQUA, "Gagal": ORANYE, "Berjalan": BIRU, "Dilewati": ABU},
                           ylabel="Jumlah proses", satuan=" proses"))
         with b, st.container(border=True):
-            sumber_id = {"gym_csv": "CSV member gym", "who_gho_api": "API WHO", "ml_fat_model": "Model ML"}
             t = etl.groupby("source_name").rows_loaded.max().fillna(0).astype(float)
             t.index = [sumber_id.get(i, i) for i in t.index]
-            tampil(batang(t, "Jumlah baris data yang dimuat per sumber", "Proses terbesar tiap sumber",
+            tampil(batang(t, "Jumlah data yang masuk per sumber", "Jumlah baris data pada proses terbesar tiap sumber",
                           horizontal=True, tinggi=300, satuan=" baris"))
-        with st.expander("Lihat riwayat 40 proses terbaru"):
+        with st.expander("Riwayat 40 proses terbaru (detail teknis)"):
             st.dataframe(etl[["batch_id", "source_name", "stage", "status", "rows_read", "rows_loaded",
                               "rows_rejected", "duration_sec", "started_at", "error_message"]].head(40),
                          hide_index=True, column_config={
@@ -965,9 +1005,9 @@ else:  # Kualitas Data & ETL
     dur = db.query("SELECT * FROM etl_audit.v_durasi_tahap ORDER BY batch_id DESC LIMIT 8")
     if not dur.empty:
         d = dur.sort_values("batch_id")
-        idx = "Batch " + d.batch_id.astype(str) + "<br>" + d.source_name
-        tahap = [("ingest_sec", "Ambil data", BIRU), ("stage_sec", "Staging", ORANYE),
-                 ("transform_sec", "Pembersihan", AQUA), ("load_sec", "Muat ke gudang data", KUNING),
+        idx = "Proses " + d.batch_id.astype(str) + "<br>" + d.source_name.map(lambda x: sumber_id.get(x, x))
+        tahap = [("ingest_sec", "Ambil data", BIRU), ("stage_sec", "Simpan sementara", ORANYE),
+                 ("transform_sec", "Periksa & bersihkan", AQUA), ("load_sec", "Masukkan ke gudang data", KUNING),
                  ("ml_sec", "Latih model", MERAH_MUDA)]
         with st.container(border=True):
             fig = go.Figure()
@@ -976,11 +1016,13 @@ else:  # Kualitas Data & ETL
                                      marker_color=w, marker_line=dict(color=KERTAS, width=1),
                                      hovertemplate="%{x}<br>" + nm_ + ": %{y:.2f} detik<extra></extra>"))
             fig.update_layout(barmode="stack")
-            tampil(_gaya(fig, "Waktu yang dibutuhkan tiap proses", "Delapan proses terbaru, dalam detik per tahap",
+            tampil(_gaya(fig, "Waktu yang dibutuhkan tiap proses", "Delapan proses terbaru, dalam detik per tahap. "
+                         "Proses yang dilewati tidak memakan waktu",
                          ylabel="Detik", tinggi=420, legend=True))
             total = d[[t[0] for t in tahap]].apply(pd.to_numeric).fillna(0).sum(axis=1)
-            kotak("artinya", f"Batch terlama selesai dalam {n(total.max(), 1)} detik.")
-    bagian("Backup harian dan uji restore")
+            kotak("artinya", f"Proses terlama selesai dalam {n(total.max(), 1)} detik, sehingga data baru sudah "
+                             "tampil di dashboard tidak lama setelah diambil.")
+    bagian("Cadangan data (backup) harian")
     try:
         bk = db.query("SELECT folder, started_at, status, db_dump_mb, raw_archive_mb, n_tables, total_rows, "
                       "restore_status, restore_sec, deleted_old, notes FROM etl_audit.backup_log "
@@ -988,7 +1030,7 @@ else:  # Kualitas Data & ETL
     except Exception:
         bk = pd.DataFrame()
     if bk.empty:
-        st.info("Belum ada riwayat backup. Jalankan DAG fitzone_backup_daily di Airflow.")
+        st.info("Belum ada riwayat backup. Minta tim IT menjalankan DAG fitzone_backup_daily di Airflow.")
     else:
         t = bk.iloc[0]
         nilai = lambda v, dflt=0: dflt if pd.isna(v) else v
@@ -996,20 +1038,26 @@ else:  # Kualitas Data & ETL
         rs = str(nilai(t.restore_status, "-"))
         ok_rs = rs == "LULUS"
         kpi([
-            ("", "Backup terakhir", str(t.started_at)[:16], "terjadwal setiap pukul 01.00", BIRU),
+            ("", "Backup terakhir", str(t.started_at)[:16], "dibuat otomatis setiap pukul 01.00", BIRU),
             ("", "Status backup", status_id.get(str(t.status), str(t.status)),
              f"{n(nilai(t.n_tables))} tabel, {n(nilai(t.total_rows))} baris", AQUA if ok_bk else ORANYE),
-            ("", "Uji restore", "Lulus" if ok_rs else ("Gagal" if rs == "GAGAL" else rs),
-             f"restore selesai dalam {n(float(nilai(t.restore_sec)), 1)} detik" if ok_rs
-             else "restore percobaan belum berhasil", AQUA if ok_rs else ORANYE),
-            ("", "Ukuran backup", f"{n(float(nilai(t.db_dump_mb)) + float(nilai(t.raw_archive_mb)), 1)} MB",
-             "database + arsip data mentah", ABU_TUA),
+            ("", "Uji pemulihan", "Lulus" if ok_rs else ("Gagal" if rs == "GAGAL" else rs),
+             f"cadangan berhasil dipulihkan dalam {n(float(nilai(t.restore_sec)), 1)} detik" if ok_rs
+             else "cadangan belum berhasil dipulihkan", AQUA if ok_rs else ORANYE),
+            ("", "Ukuran cadangan", f"{n(float(nilai(t.db_dump_mb)) + float(nilai(t.raw_archive_mb)), 1)} MB",
+             "database + arsip data asli", ABU_TUA),
         ])
         if ok_bk and ok_rs:
-            kotak("artinya", "Backup database dan data mentah dibuat setiap pukul 01.00, lalu diuji dengan "
-                             "restore ke database percobaan.")
+            kotak("artinya", "Setiap malam pukul 01.00 seluruh data dicadangkan, lalu dicoba dipulihkan ke "
+                             "database percobaan. Dengan begitu cadangan dipastikan benar-benar bisa dipakai bila "
+                             "terjadi kerusakan.")
         else:
-            kotak("awas", "Backup atau uji restore terakhir gagal. Catatan: "
-                          f"{str(nilai(t.notes, '-'))[:200]}. Periksa log DAG fitzone_backup_daily di Airflow.")
-        with st.expander("Lihat riwayat backup"):
-            st.dataframe(bk, hide_index=True)
+            kotak("awas", "Backup atau uji pemulihan terakhir gagal. Catatan: "
+                          f"{str(nilai(t.notes, '-'))[:200]}. Hubungi tim IT untuk memeriksa DAG "
+                          "fitzone_backup_daily di Airflow.")
+        with st.expander("Riwayat backup (detail teknis)"):
+            st.dataframe(bk, hide_index=True, column_config={
+                "folder": "Folder", "started_at": "Waktu", "status": "Status", "db_dump_mb": "Database (MB)",
+                "raw_archive_mb": "Data asli (MB)", "n_tables": "Jumlah tabel", "total_rows": "Jumlah baris",
+                "restore_status": "Uji pemulihan", "restore_sec": "Lama pemulihan (detik)",
+                "deleted_old": "Backup lama dihapus", "notes": "Catatan"})
