@@ -111,6 +111,10 @@ services:
     environment:
       DW_HOST: postgres
       DW_PORT: 5432
+      MODEL_DIR: /models
+    volumes:
+      # model hasil train_model untuk kalkulator prediksi (baca-saja)
+      - ./data_lake/models:/models:ro
     ports:
       - "8501:8501"
     restart: unless-stopped

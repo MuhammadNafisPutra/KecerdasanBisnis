@@ -11,6 +11,9 @@ Identitas visual mengikuti logo FitZone: tinta #16181d, kertas #f4f3ef, aksen or
 Warna kategori urutan tetap yang lolos uji buta warna (oranye, biru, aqua);
 satu hal yang disorot diberi warna, sisanya abu-abu; selisih kecil memakai dot plot.
 """
+import json
+import os
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -135,6 +138,119 @@ def kotak(jenis, teks):
 
 def bagian(teks):
     st.markdown(f"<div class='bagian'>{teks}</div>", unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------- model untuk form prediksi
+MODEL_DIR = Path(os.getenv("MODEL_DIR", "/models")) / "fat_percentage"
+NILAI_DEFAULT = Path(__file__).parent / "assets" / "nilai_default_prediksi.json"
+LEVEL_KODE = {"Pemula": 1, "Menengah": 2, "Mahir": 3}
+
+
+@st.cache_resource(show_spinner=False)
+def muat_model():
+    """Model terpilih dari batch terbaru di Data Lake (data_lake/models, di-mount baca-saja)."""
+    folder = [f for f in MODEL_DIR.glob("batch_id=*") if (f / "model.joblib").exists()]
+    if not folder:
+        return None, None, None
+    terbaru = max(folder, key=lambda f: int(f.name.split("=")[1]))
+    import joblib
+    meta = json.loads((terbaru / "metrics.json").read_text(encoding="utf-8"))
+    return joblib.load(terbaru / "model.joblib"), meta, int(terbaru.name.split("=")[1])
+
+
+def kategori_bmi(bmi: float) -> str:
+    """Sama dengan aturan transform di etl/member.py."""
+    if bmi < 18.5:
+        return "Underweight"
+    if bmi < 25.0:
+        return "Normal"
+    if bmi < 30.0:
+        return "Overweight"
+    return "Obese"
+
+
+def form_prediksi(mae: float):
+    """Kalkulator: 6 input, fitur lain diisi median member dengan jenis kelamin dan level yang sama."""
+    model, meta, batch = muat_model()
+    if model is None or not NILAI_DEFAULT.exists():
+        st.info("Model belum tersedia untuk kalkulator. Jalankan tugas train_model di Airflow.")
+        return
+    acuan = json.loads(NILAI_DEFAULT.read_text(encoding="utf-8"))
+    rg = acuan["rentang"]
+    with st.form("form_prediksi"):
+        a, b, c = st.columns(3)
+        gender = a.selectbox("Jenis kelamin", ["Male", "Female"], format_func=lambda g: GENDER_ID[g])
+        level = b.selectbox("Level pengalaman", list(LEVEL_KODE))
+        durasi = c.number_input("Lama sesi latihan (jam)", *rg["session_duration_hours"], value=1.25, step=0.05,
+                                format="%.2f")
+        d, e, f = st.columns(3)
+        usia = d.number_input("Usia (tahun)", *map(int, rg["age"]), value=30, step=1)
+        berat = e.number_input("Berat badan (kg)", *rg["weight_kg"], value=70.0, step=0.5, format="%.1f")
+        tinggi = f.number_input("Tinggi badan (m)", *rg["height_m"], value=1.70, step=0.01, format="%.2f")
+        g = acuan["grup"][f"{gender}|{LEVEL_KODE[level]}"]
+        with st.expander("Isian lanjutan (opsional)"):
+            st.caption("Bila tidak diubah, nilai di bawah diisi otomatis dengan nilai tengah member yang jenis "
+                       "kelamin dan levelnya sama. Kosongkan kolom lemak hasil ukur bila tidak ada.")
+            h, i, j = st.columns(3)
+            frek = h.number_input("Frekuensi latihan (hari/minggu)", *map(int, rg["workout_frequency_days_week"]),
+                                  value=None, step=1, placeholder=f"{n(g['workout_frequency_days_week'])} (otomatis)")
+            air = i.number_input("Asupan air (liter/hari)", *rg["water_intake_liters"], value=None, step=0.1,
+                                 format="%.1f", placeholder=f"{n(g['water_intake_liters'], 1)} (otomatis)")
+            jenis = j.selectbox("Jenis latihan", acuan["jenis_latihan"], index=None,
+                                placeholder=f"{g['workout_type']} (otomatis)")
+            k, m, o = st.columns(3)
+            maks = k.number_input("Detak jantung maks (BPM)", *map(int, rg["max_bpm"]), value=None, step=1,
+                                  placeholder=f"{n(g['max_bpm'])} (otomatis)")
+            rata = m.number_input("Detak jantung rata-rata (BPM)", *map(int, rg["avg_bpm"]), value=None, step=1,
+                                  placeholder=f"{n(g['avg_bpm'])} (otomatis)")
+            istirahat = o.number_input("Detak jantung istirahat (BPM)", *map(int, rg["resting_bpm"]), value=None,
+                                       step=1, placeholder=f"{n(g['resting_bpm'])} (otomatis)")
+            p, q, _ = st.columns(3)
+            kalori = p.number_input("Kalori per sesi (kkal)", *map(int, rg["calories_burned"]), value=None,
+                                    step=10, placeholder="otomatis")
+            aktual = q.number_input("Lemak tubuh hasil ukur (%)", *rg["fat_percentage"], value=None, step=0.1,
+                                    format="%.1f", placeholder="tidak diisi")
+        hitung = st.form_submit_button("Hitung perkiraan", type="primary")
+    if not hitung:
+        st.caption("Isi data member lalu tekan Hitung perkiraan.")
+        return
+    if maks is not None and rata is not None and rata > maks:
+        st.error("Detak jantung rata-rata tidak boleh lebih tinggi dari detak jantung maksimal.")
+        return
+    kalori_isi = kalori if kalori is not None else min(max(durasi * g["kkal_per_jam"], rg["calories_burned"][0]),
+                                                       rg["calories_burned"][1])
+    baris = pd.DataFrame([{
+        "age": usia, "height_m": tinggi, "weight_kg": berat, "experience_level": LEVEL_KODE[level],
+        "session_duration_hours": durasi,
+        "workout_frequency_days_week": frek if frek is not None else g["workout_frequency_days_week"],
+        "calories_burned": kalori_isi,
+        "water_intake_liters": air if air is not None else g["water_intake_liters"],
+        "max_bpm": maks if maks is not None else g["max_bpm"],
+        "avg_bpm": rata if rata is not None else g["avg_bpm"],
+        "resting_bpm": istirahat if istirahat is not None else g["resting_bpm"],
+        "gender": gender, "workout_type": jenis if jenis is not None else g["workout_type"],
+    }])[meta["features"]]
+    prediksi = float(model.predict(baris)[0])
+    bmi = berat / tinggi ** 2
+    kartu = [
+        ("", "Perkiraan lemak tubuh", pct(prediksi, 1),
+         f"rentang {pct(prediksi - mae, 1)} sampai {pct(prediksi + mae, 1)} (± MAE)", BIRU),
+        ("", "BMI", n(bmi, 1), f"kategori {kategori_bmi(bmi)}", AQUA),
+    ]
+    if aktual is not None:
+        selisih = aktual - prediksi
+        status = ("Di atas perkiraan" if selisih >= 3 else "Di bawah perkiraan" if selisih <= -3
+                  else "Sesuai perkiraan")
+        kartu.append(("", "Status hasil ukur", status, f"selisih {n(selisih, 1).replace('-', '−')} poin "
+                                                       f"(aktual {pct(aktual, 1)})", ORANYE))
+    kpi(kartu)
+    if aktual is not None and aktual - prediksi >= 3:
+        kotak("saran", "Lemak tubuh member ini lebih dari 3 poin di atas perkiraan untuk kebiasaan latihannya. "
+                       "Masukkan ke daftar prioritas pendampingan trainer.")
+    else:
+        kotak("artinya", f"Perkiraan dari model {meta['champion'].replace('_', ' ').title()} (batch {batch}). "
+                         f"Rata-rata selisih model pada data uji {n(mae, 2)} poin. Fitur yang tidak diisi memakai "
+                         "nilai tengah member dengan jenis kelamin dan level yang sama.")
 
 
 # ---------------------------------------------------------------- bantu grafik
@@ -683,6 +799,9 @@ elif halaman == "Prediksi Lemak Tubuh (ML)":
         kotak("artinya", f"{nm_champ} menghasilkan MAE {n(champ.test_mae, 2)} poin, "
                          f"{n(champ.mae_lebih_baik_pct, 1)}% lebih baik dari baseline Linear Regression. "
                          f"Sebanyak {pct(tepat, 0)} prediksi pada data uji meleset kurang dari 3 poin.")
+        bagian("Kalkulator perkiraan lemak tubuh")
+        with st.container(border=True):
+            form_prediksi(float(champ.test_mae))
         bagian("Perbandingan model")
         a, b = st.columns(2)
         with a, st.container(border=True):

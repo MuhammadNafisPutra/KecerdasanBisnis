@@ -1,0 +1,119 @@
+{
+  "keterangan": "Median per jenis kelamin dan level dari data latih model (SQL_TRAINING).",
+  "n_member": 973,
+  "data_batch_id": 18,
+  "grup": {
+    "Female|1": {
+      "workout_frequency_days_week": 3.0,
+      "water_intake_liters": 2.1,
+      "max_bpm": 181.0,
+      "avg_bpm": 142.0,
+      "resting_bpm": 62.0,
+      "kkal_per_jam": 666.0,
+      "workout_type": "Cardio",
+      "n_member": 179
+    },
+    "Female|2": {
+      "workout_frequency_days_week": 4.0,
+      "water_intake_liters": 2.1,
+      "max_bpm": 179.0,
+      "avg_bpm": 147.0,
+      "resting_bpm": 63.0,
+      "kkal_per_jam": 690.1,
+      "workout_type": "Strength",
+      "n_member": 193
+    },
+    "Female|3": {
+      "workout_frequency_days_week": 5.0,
+      "water_intake_liters": 2.7,
+      "max_bpm": 181.5,
+      "avg_bpm": 140.5,
+      "resting_bpm": 61.0,
+      "kkal_per_jam": 683.8,
+      "workout_type": "Yoga",
+      "n_member": 90
+    },
+    "Male|1": {
+      "workout_frequency_days_week": 2.0,
+      "water_intake_liters": 3.0,
+      "max_bpm": 181.0,
+      "avg_bpm": 142.0,
+      "resting_bpm": 63.0,
+      "kkal_per_jam": 743.3,
+      "workout_type": "Yoga",
+      "n_member": 197
+    },
+    "Male|2": {
+      "workout_frequency_days_week": 4.0,
+      "water_intake_liters": 2.8,
+      "max_bpm": 179.0,
+      "avg_bpm": 141.0,
+      "resting_bpm": 62.0,
+      "kkal_per_jam": 742.9,
+      "workout_type": "Strength",
+      "n_member": 213
+    },
+    "Male|3": {
+      "workout_frequency_days_week": 5.0,
+      "water_intake_liters": 3.5,
+      "max_bpm": 182.0,
+      "avg_bpm": 145.0,
+      "resting_bpm": 65.0,
+      "kkal_per_jam": 753.7,
+      "workout_type": "HIIT",
+      "n_member": 101
+    }
+  },
+  "rentang": {
+    "age": [
+      18.0,
+      59.0
+    ],
+    "height_m": [
+      1.5,
+      2.0
+    ],
+    "weight_kg": [
+      40.0,
+      129.9
+    ],
+    "session_duration_hours": [
+      0.5,
+      2.0
+    ],
+    "workout_frequency_days_week": [
+      2.0,
+      5.0
+    ],
+    "calories_burned": [
+      303.0,
+      1783.0
+    ],
+    "water_intake_liters": [
+      1.5,
+      3.7
+    ],
+    "max_bpm": [
+      160.0,
+      199.0
+    ],
+    "avg_bpm": [
+      120.0,
+      169.0
+    ],
+    "resting_bpm": [
+      50.0,
+      74.0
+    ],
+    "fat_percentage": [
+      10.0,
+      35.0
+    ]
+  },
+  "jenis_latihan": [
+    "Cardio",
+    "HIIT",
+    "Strength",
+    "Yoga"
+  ]
+}
