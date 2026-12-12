@@ -437,8 +437,6 @@ aktif = [f"{k} {', '.join(GENDER_ID.get(x, BMI_ID.get(x, str(x))) for x in v)}"
 if st.sidebar.button("Perbarui tampilan data"):
     st.cache_data.clear()
     st.rerun()
-st.sidebar.caption("Biarkan kosong untuk melihat semua member. Pilihan ini tidak berlaku di halaman "
-                   "Benchmark WHO dan Kualitas Data & ETL. Angka diperbarui otomatis setiap 1 jam.")
 r = terapkan_filter(retensi, pilihan)
 p = terapkan_filter(program, pilihan)
 pr = terapkan_filter(pred, pilihan)
