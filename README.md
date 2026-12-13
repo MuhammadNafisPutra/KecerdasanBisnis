@@ -190,6 +190,24 @@ $env:FITZONE_TEST_DB="1"; pytest -q tests\test_pipeline_db.py
 
 Data uji di `tests/fixtures.py` dibuat acak (bukan data perusahaan).
 
+### Black box testing dashboard
+
+20 skenario dashboard diuji dari sisi pengguna tanpa melihat kode: membuka halaman, memilih filter,
+mengisi kalkulator perkiraan lemak tubuh (termasuk isian salah dan di luar batas), dan mematikan database.
+Skrip `scripts/uji_blackbox_dashboard.py` menjalankan semuanya otomatis dengan Playwright di Microsoft Edge.
+
+Syarat: Docker Desktop menyala, semua layanan berjalan (`docker compose up -d`), dashboard bisa dibuka di
+http://localhost:8501, dan Playwright terpasang (`pip install playwright`).
+
+```powershell
+python scripts/uji_blackbox_dashboard.py                 # 20 skenario, database dimatikan sebentar di skenario 20
+python scripts/uji_blackbox_dashboard.py --tanpa-db-mati # skenario 1-19 saja
+```
+
+Hasil tersimpan di `data/bukti/blackbox_<tanggal_jam>/` (`hasil_blackbox.md`, `hasil_blackbox.csv`, dan
+tangkapan layar `bb01`-`bb20`). Hasil 12 Desember 2026: 20 dari 20 skenario berhasil
+(`data/bukti/blackbox_20261212_213914/`).
+
 ## Backup
 
 ```powershell
