@@ -237,6 +237,10 @@ baca-saja `dashboard_ro`, sehingga tidak ada akses ke tabel mentah atau staging.
 Filter: jenis kelamin, jenis latihan, kelompok usia, level pengalaman, kategori BMI. Cache 1 jam
 (tombol "Muat ulang data" untuk memaksa muat ulang).
 
+Rancangan awal tata letak halaman dashboard (wireframe) sebelum implementasi:
+
+![Wireframe dashboard](docs/gambar/wireframe_dashboard.png)
+
 ```bash
 docker compose up -d --build dashboard
 # buka http://localhost:8501
