@@ -126,7 +126,7 @@ def jalankan(page):
 
     buka(page)
     t = teks_utama(page)
-    ok = "Ringkasan Eksekutif" in t and "Halaman ini menjawab" in t
+    ok = "Ringkasan Eksekutif" in t and "Jumlah member" in t
     catat(n_(), "Membuka dashboard", "Membuka http://localhost:8501",
           "Halaman Ringkasan Eksekutif tampil dengan logo FitZone dan menu 6 halaman",
           "Halaman Ringkasan Eksekutif tampil" if ok else "Halaman tidak tampil", ok, foto(page, "bb01_buka.png"))
