@@ -73,7 +73,7 @@ def peringatan(page, kunci):
 
 
 def info(page):
-    return peringatan(page, "Sedang menampilkan")
+    return peringatan(page, "Filter:")
 
 
 def pilih_filter(page, urutan, opsi):
